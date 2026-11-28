@@ -1790,34 +1790,52 @@ class ProfileSubActivity : Activity() {
 
     private fun renderSponsor() {
         listBox.removeAllViews()
-        val qrFrame = FrameLayout(this).apply {
-            background = Ds.card(this@ProfileSubActivity, Color.WHITE, Ds.colors.lineSoft, Ds.Radius.control)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-        val qrImage = ImageView(this).apply {
-            setImageResource(R.drawable.weixin_sponsor_qr)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            contentDescription = "微信收款码"
-            isClickable = true
-            isLongClickable = true
-            setOnLongClickListener {
-                downloadSponsorQr()
-                true
+
+        // 单个赞赏码块：白底卡片 + 二维码 + 署名，点击即保存
+        fun qrBlock(resId: Int, owner: String, sideDp: Int): LinearLayout {
+            val frame = FrameLayout(this@ProfileSubActivity).apply {
+                background = Ds.card(this@ProfileSubActivity, Color.WHITE, Ds.colors.lineSoft, Ds.Radius.control)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+            }
+            frame.addView(ImageView(this@ProfileSubActivity).apply {
+                setImageResource(resId)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                contentDescription = "${owner}的微信赞赏码"
+                isClickable = true
+                isLongClickable = true
+                setOnClickListener { downloadSponsorQr(resId, owner) }
+                setOnLongClickListener {
+                    downloadSponsorQr(resId, owner)
+                    true
+                }
+            }, FrameLayout.LayoutParams(dp(sideDp), dp(sideDp), Gravity.CENTER))
+            return LinearLayout(this@ProfileSubActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(frame, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+                addView(TextView(this@ProfileSubActivity).apply {
+                    text = owner
+                    textSize = 10.5f
+                    typeface = Ds.body()
+                    setTextColor(Ds.colors.subtle)
+                    gravity = Gravity.CENTER
+                    maxLines = 2
+                    setPadding(dp(4), dp(6), dp(4), 0)
+                }, LinearLayout.LayoutParams(
+                    dp(sideDp + 20), LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
             }
         }
-        qrFrame.addView(qrImage, FrameLayout.LayoutParams(dp(160), dp(160), Gravity.CENTER))
 
-        val saveBtn = TextView(this).apply {
-            text = "保存收款码"
-            textSize = 14.5f
-            typeface = Ds.body(true)
+        fun qrRow(sideDp: Int): LinearLayout = LinearLayout(this@ProfileSubActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(COLOR_ON_ROSE)
-            background = Ds.pill(this@ProfileSubActivity, COLOR_ROSE)
-            setPadding(dp(28), dp(12), dp(28), dp(12))
-            Ds.bindPressFeedback(this, 0.96f)
-            setOnClickListener { downloadSponsorQr() }
+            addView(qrBlock(R.drawable.weixin_sponsor_qr_orig, "原作者 哈基唯利（xiaoyuili）", sideDp))
+            addView(View(this@ProfileSubActivity), LinearLayout.LayoutParams(dp(16), dp(1)))
+            addView(qrBlock(R.drawable.weixin_sponsor_qr, "二改作者 苏青安（suqingan）", sideDp))
         }
 
         if (LayoutMode.isWideScreen(this)) {
@@ -1825,7 +1843,7 @@ class ProfileSubActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = Ds.card(this@ProfileSubActivity, COLOR_CARD, Ds.colors.lineSoft, Ds.Radius.card)
-                setPadding(dp(36), dp(32), dp(36), dp(32))
+                setPadding(dp(36), dp(30), dp(36), dp(30))
             }
             val leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             leftCol.addView(TextView(this).apply {
@@ -1840,52 +1858,47 @@ class ProfileSubActivity : Activity() {
                 typeface = Ds.body()
                 setTextColor(COLOR_MUTED)
                 setLineSpacing(dp(5).toFloat(), 1f)
-                setPadding(0, dp(10), 0, dp(22))
+                setPadding(0, dp(10), 0, dp(20))
             })
             leftCol.addView(TextView(this).apply {
-                text = "原作者 xiaoyuili · 二改作者 苏青安（suqingan）"
+                text = "左：原作者 哈基唯利（xiaoyuili）\n右：二改作者 苏青安（suqingan）"
                 textSize = 12f
                 typeface = Ds.body()
                 setTextColor(Ds.colors.subtle)
-                setPadding(0, 0, 0, dp(16))
+                setLineSpacing(dp(3).toFloat(), 1f)
             })
-            leftCol.addView(saveBtn, LinearLayout.LayoutParams(dp(180), LinearLayout.LayoutParams.WRAP_CONTENT))
             leftCol.addView(TextView(this).apply {
-                text = "长按右侧赞赏码或点击按钮即可保存"
+                text = "点击任意赞赏码即可保存到相册"
                 textSize = 12f
                 setTextColor(Ds.colors.subtle)
-                setPadding(0, dp(12), 0, 0)
+                setPadding(0, dp(10), 0, 0)
             })
-            qrImage.layoutParams = FrameLayout.LayoutParams(dp(216), dp(216), Gravity.CENTER)
             card.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = dp(32)
+                rightMargin = dp(24)
             })
-            card.addView(qrFrame, LinearLayout.LayoutParams(
+            card.addView(qrRow(sideDp = 176), LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
-            listBox.addView(LayoutMode.wrapCenteredForTablet(this, card, maxDp = 760), LinearLayout.LayoutParams(
+            listBox.addView(LayoutMode.wrapCenteredForTablet(this, card, maxDp = 820), LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(24) })
             animateRowIn(card, 0)
             return
         }
 
-        // 手机端：左侧说明与署名，右侧赞赏码
-        qrImage.layoutParams = FrameLayout.LayoutParams(dp(132), dp(132), Gravity.CENTER)
+        // 手机端：上方说明与署名，下方并排两张赞赏码
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             background = Ds.card(this@ProfileSubActivity, COLOR_CARD, Ds.colors.lineSoft, Ds.Radius.card)
-            setPadding(dp(18), dp(20), dp(18), dp(20))
+            setPadding(dp(18), dp(18), dp(18), dp(16))
         }
-        val leftCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        leftCol.addView(TextView(this).apply {
+        card.addView(TextView(this).apply {
             text = "请开发者喝杯咖啡"
             textSize = 16f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
         })
-        leftCol.addView(TextView(this).apply {
+        card.addView(TextView(this).apply {
             text = "YuiBili 由个人独立维护，无广告、无商业化。\n您的支持将用于持续优化体验与功能迭代。"
             textSize = 12f
             typeface = Ds.body()
@@ -1893,40 +1906,15 @@ class ProfileSubActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(0, dp(8), 0, dp(10))
         })
-        leftCol.addView(TextView(this).apply {
-            text = "原作者 xiaoyuili\n二改作者 苏青安（suqingan）"
+        card.addView(TextView(this).apply {
+            text = "点击任意赞赏码即可保存到相册"
             textSize = 11.5f
             typeface = Ds.body()
             setTextColor(Ds.colors.subtle)
-            setLineSpacing(dp(2).toFloat(), 1f)
             setPadding(0, 0, 0, dp(12))
         })
-        leftCol.addView(saveBtn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-        card.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            rightMargin = dp(10)
-        })
-
-        val qrCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        qrCol.addView(qrFrame, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-        qrCol.addView(TextView(this).apply {
-            text = "苏青安的微信赞赏码"
-            textSize = 10.5f
-            typeface = Ds.body()
-            setTextColor(Ds.colors.subtle)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, 0)
-        }, LinearLayout.LayoutParams(
+        card.addView(qrRow(sideDp = 128), LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-        card.addView(qrCol, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
         listBox.addView(card, LinearLayout.LayoutParams(
@@ -1935,9 +1923,9 @@ class ProfileSubActivity : Activity() {
         animateRowIn(card, 0)
     }
 
-    private fun downloadSponsorQr() {
+    private fun downloadSponsorQr(resId: Int, owner: String) {
         val bitmap = try {
-            BitmapFactory.decodeResource(resources, R.drawable.weixin_sponsor_qr)
+            BitmapFactory.decodeResource(resources, resId)
         } catch (_: Exception) {
             null
         }
@@ -1945,7 +1933,13 @@ class ProfileSubActivity : Activity() {
             Toast.makeText(this, "收款码加载失败", Toast.LENGTH_SHORT).show()
             return
         }
-        val name = "YuiBili微信收款码_${System.currentTimeMillis()}.png"
+        // 文件名只保留中英文与数字：owner 里带括号和空格，直接拼进文件名不安全
+        val safeOwner = buildString {
+            for (c in owner) {
+                if (c.isLetterOrDigit()) append(c)
+            }
+        }.ifBlank { "YuiBili" }
+        val name = "YuiBili赞赏码_${safeOwner}_${System.currentTimeMillis()}.png"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
