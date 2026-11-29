@@ -1770,6 +1770,44 @@ class VideoDetailActivity : Activity() {
     }
 
     /** Video like/unlike: optimistic UI, then real server sync when logged in. */
+    /** 「稍后再看」：未加入则加入，已加入则移出；先乐观更新再按结果回滚。 */
+    private fun toggleWatchLater(btn: ActionIconView) {
+        if (!BiliSessionStore.isLoggedIn()) {
+            showSnackbar("请先登录后再使用稍后再看")
+            return
+        }
+        val aid = currentAid
+        if (aid <= 0L) {
+            showSnackbar("视频信息未就绪，请稍后再试")
+            return
+        }
+        val wasActive = btn.isActive()
+        btn.setActive(!wasActive)
+        btn.animate().scaleX(1.2f).scaleY(1.2f).setDuration(100)
+            .withEndAction { btn.animate().scaleX(1f).scaleY(1f).setDuration(150).start() }.start()
+        if (wasActive) {
+            BiliApi.removeWatchLater(aid) { ok, error ->
+                if (isFinishing || isDestroyed) return@removeWatchLater
+                if (ok) {
+                    showSnackbar("已从稍后再看移除")
+                } else {
+                    btn.setActive(true)
+                    showSnackbar(error ?: "移出失败，请稍后再试")
+                }
+            }
+        } else {
+            BiliApi.addWatchLater(aid) { ok, error ->
+                if (isFinishing || isDestroyed) return@addWatchLater
+                if (ok) {
+                    showSnackbar("已加入稍后再看")
+                } else {
+                    btn.setActive(false)
+                    showSnackbar(error ?: "加入失败，请稍后再试")
+                }
+            }
+        }
+    }
+
     private fun toggleVideoLike(btn: ActionIconView) {
         if (!BiliSessionStore.isLoggedIn()) {
             showSnackbar("请先登录后再点赞")
@@ -3238,6 +3276,14 @@ class VideoDetailActivity : Activity() {
         }
         val dlBtn = ActionIconView(this, KIND_DOWNLOAD)
         dlBtn.setOnClickListener { openDownloadDialog() }
+        val watchLaterBtn = ActionIconView(this, KIND_WATCH_LATER)
+        watchLaterBtn.setOnClickListener { toggleWatchLater(watchLaterBtn) }
+        if (BiliSessionStore.isLoggedIn() && item.aid > 0L) {
+            BiliApi.checkInWatchLater(item.aid) { inList, _ ->
+                if (isFinishing || isDestroyed) return@checkInWatchLater
+                watchLaterBtn.setActive(inList)
+            }
+        }
         val shareBtn = ActionIconView(this, KIND_SHARE)
         shareBtn.setOnClickListener { shareVideo() }
         val actionBar = LinearLayout(this).apply {
@@ -3245,7 +3291,7 @@ class VideoDetailActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(4))
         }
-        listOf(likeBtn, favBtn, dlBtn, shareBtn).forEach { btn ->
+        listOf(likeBtn, favBtn, dlBtn, watchLaterBtn, shareBtn).forEach { btn ->
             Ds.bindPressFeedback(btn, 0.92f)
             actionBar.addView(btn, LinearLayout.LayoutParams(0, dp(52), 1f))
         }
@@ -5527,6 +5573,29 @@ class VideoDetailActivity : Activity() {
                     }
                     canvas.drawPath(tray, paint)
                 }
+                KIND_WATCH_LATER -> {
+                    // 时钟轮廓 + 内嵌箭头；已加入时补一个对勾角标
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawCircle(cx - dpf(0.6f), iconCy - dpf(0.6f), dpf(6.6f), paint)
+                    val hands = Path().apply {
+                        moveTo(cx - dpf(0.6f), iconCy - dpf(0.6f))
+                        lineTo(cx - dpf(0.6f), iconCy - dpf(4.4f))
+                        moveTo(cx - dpf(0.6f), iconCy - dpf(0.6f))
+                        lineTo(cx + dpf(2.6f), iconCy + dpf(1.4f))
+                    }
+                    canvas.drawPath(hands, paint)
+                    if (active) {
+                        val badgeX = cx + dpf(5.2f)
+                        val badgeY = iconCy + dpf(5.0f)
+                        canvas.drawCircle(badgeX, badgeY, dpf(3.2f), paint)
+                        val check = Path().apply {
+                            moveTo(badgeX - dpf(1.5f), badgeY)
+                            lineTo(badgeX - dpf(0.4f), badgeY + dpf(1.2f))
+                            lineTo(badgeX + dpf(1.6f), badgeY - dpf(1.1f))
+                        }
+                        canvas.drawPath(check, paint)
+                    }
+                }
                 KIND_SHARE -> {
                     // 三节点分享：与菜单线条同风格
                     paint.style = Paint.Style.STROKE
@@ -5546,6 +5615,7 @@ class VideoDetailActivity : Activity() {
                 KIND_LIKE -> if (count > 0L) formatViews(count) else "点赞"
                 KIND_FAVORITE -> "收藏"
                 KIND_DOWNLOAD -> "下载"
+                KIND_WATCH_LATER -> "稍后再看"
                 else -> "分享"
             }
             canvas.drawText(label, cx, labelCy, textPaint)
@@ -6640,6 +6710,7 @@ class VideoDetailActivity : Activity() {
         const val KIND_FAVORITE = 1
         const val KIND_DOWNLOAD = 2
         const val KIND_SHARE = 3
+        const val KIND_WATCH_LATER = 4
         fun open(
             context: Context,
             bvid: String,

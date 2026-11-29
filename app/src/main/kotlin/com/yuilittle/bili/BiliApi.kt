@@ -1810,6 +1810,125 @@ object BiliApi {
         }
     }
 
+    // ── 稍后再看（watch later）────────────────────────────────────────────
+
+    /** 拉取「稍后再看」列表（需登录）。该接口一次性返回全部（上限 100 条），无需分页。 */
+    fun fetchWatchLater(callback: (List<VideoItem>, String?) -> Unit) {
+        if (!BiliSessionStore.isLoggedIn()) {
+            callback(emptyList(), "请先登录后再查看稍后再看"); return
+        }
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(emptyList(), "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val root = getJson(
+                    "https://api.bilibili.com/x/v2/history/toview",
+                    mapOf("Cookie" to BiliPlayUrl.cookieHeader())
+                )
+                ensureSuccess(root)
+                val list = root.optJSONObject("data")?.optJSONArray("list") ?: JSONArray()
+                val videos = ArrayList<VideoItem>(list.length())
+                for (index in 0 until list.length()) {
+                    val item = list.optJSONObject(index) ?: continue
+                    val bvid = item.optString("bvid")
+                    if (bvid.isBlank()) continue
+                    val ownerObject = item.optJSONObject("owner")
+                    videos += VideoItem(
+                        bvid = bvid,
+                        title = cleanHtml(item.optString("title")).ifBlank { "（无标题）" },
+                        owner = ownerObject?.optString("name").orEmpty().ifBlank { "未知UP主" },
+                        cover = normalizeUrl(item.optString("pic")),
+                        views = item.optJSONObject("stat")?.optLong("view", 0L) ?: 0L,
+                        duration = item.optInt("duration", 0),
+                        description = item.optString("desc"),
+                        publishedAt = item.optLong("pubdate", 0L),
+                        cid = item.optLong("cid", 0L),
+                        aid = item.optLong("aid", 0L),
+                        ownerMid = ownerObject?.optLong("mid", 0L) ?: 0L,
+                        ownerAvatar = normalizeUrl(ownerObject?.optString("face").orEmpty()),
+                        watchProgressSec = item.optLong("progress", 0L)
+                    )
+                }
+                mainHandler.post { callback(videos, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(emptyList(), readableError(error)) }
+            }
+        }
+    }
+
+    /** 加入稍后再看（需登录）。 */
+    fun addWatchLater(aid: Long, callback: (Boolean, String?) -> Unit) {
+        if (!BiliSessionStore.isLoggedIn()) { callback(false, "请先登录"); return }
+        if (aid <= 0L) { callback(false, "该视频暂不支持稍后再看"); return }
+        val csrf = csrfToken()
+        if (csrf.isBlank()) { callback(false, "登录凭证不完整"); return }
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(false, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val root = postForm(
+                    "https://api.bilibili.com/x/v2/history/toview/add",
+                    mapOf("aid" to aid.toString(), "csrf" to csrf)
+                )
+                ensureSuccess(root)
+                mainHandler.post { callback(true, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(false, readableError(error)) }
+            }
+        }
+    }
+
+    /** 从稍后再看移出（需登录）。 */
+    fun removeWatchLater(aid: Long, callback: (Boolean, String?) -> Unit) {
+        if (!BiliSessionStore.isLoggedIn()) { callback(false, "请先登录"); return }
+        if (aid <= 0L) { callback(false, "该视频暂不支持移出"); return }
+        val csrf = csrfToken()
+        if (csrf.isBlank()) { callback(false, "登录凭证不完整"); return }
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(false, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val root = postForm(
+                    "https://api.bilibili.com/x/v2/history/toview/del",
+                    mapOf("aid" to aid.toString(), "csrf" to csrf)
+                )
+                ensureSuccess(root)
+                mainHandler.post { callback(true, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(false, readableError(error)) }
+            }
+        }
+    }
+
+    /** 清空稍后再看（需登录）。 */
+    fun clearWatchLater(callback: (Boolean, String?) -> Unit) {
+        if (!BiliSessionStore.isLoggedIn()) { callback(false, "请先登录"); return }
+        val csrf = csrfToken()
+        if (csrf.isBlank()) { callback(false, "登录凭证不完整"); return }
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(false, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val root = postForm(
+                    "https://api.bilibili.com/x/v2/history/toview/clear",
+                    mapOf("csrf" to csrf)
+                )
+                ensureSuccess(root)
+                mainHandler.post { callback(true, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(false, readableError(error)) }
+            }
+        }
+    }
+
+    /** 查询某个视频是否已在稍后再看里（靠列表匹配，避免额外的详情请求）。 */
+    fun checkInWatchLater(aid: Long, callback: (Boolean, String?) -> Unit) {
+        if (!BiliSessionStore.isLoggedIn() || aid <= 0L) { callback(false, null); return }
+        fetchWatchLater { videos, error ->
+            callback(videos.any { it.aid == aid }, error)
+        }
+    }
+
     /**
      * 搜索观看历史（需登录）。
      * 官方 web 接口：x/web-interface/history/search?keyword=&pn=

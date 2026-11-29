@@ -37,9 +37,14 @@ class MainActivity : Activity() {
     private var bottomNavigation: FrostedBottomNavigation? = null
     private var tabletRail: TabletRailNav? = null
     private var tabletStage: TabletVerticalStage? = null
-    private val pages = arrayOfNulls<View>(3)
-    private var currentPage = HOME
+    /** 按目的地常量索引缓存页面（手机端与平板端共用）。 */
+    private val pages = arrayOfNulls<View>(TabletRailNav.DEST_COUNT)
+    /** 手机端底栏当前显示的目的地顺序，与 RootPager 页码一一对应。 */
+    private var navDests: List<Int> = emptyList()
+    private var currentDest = TabletRailNav.DEST_HOME
     private var currentTabletDest = TabletRailNav.DEST_HOME
+    /** 已经应用到界面上的导航配置签名，用于从设置页返回时检测变化。 */
+    private var appliedNavSignature = ""
     private var refreshOnEntry = true
     private var restoredHomeState: Bundle? = null
     private var resumed = false
@@ -67,11 +72,18 @@ class MainActivity : Activity() {
         // rotation or process recreation with saved state) keeps the visible feed.
         refreshOnEntry = savedInstanceState == null
         restoredHomeState = savedInstanceState?.getBundle(STATE_HOME) ?: savedInstanceState
-        currentPage = savedInstanceState?.getInt(STATE_CURRENT_PAGE, HOME)?.coerceIn(HOME, PROFILE)
-            ?: destinationFor(intent) ?: HOME
+        navDests = NavPrefs.visibleDestinations(this, tablet = builtAsTablet)
+        appliedNavSignature = navSignature()
+        val restoredDest = savedInstanceState?.getInt(STATE_CURRENT_DEST, -1) ?: -1
+        currentDest = when {
+            restoredDest >= 0 && navDests.contains(restoredDest) -> restoredDest
+            destinationFor(intent) != null && navDests.contains(destinationFor(intent)!!) -> destinationFor(intent)!!
+            else -> navDests.firstOrNull() ?: TabletRailNav.DEST_HOME
+        }
         currentTabletDest = savedInstanceState?.getInt(STATE_TABLET_DEST, TabletRailNav.DEST_HOME)
             ?.coerceIn(0, TabletRailNav.DEST_COUNT - 1)
-            ?: if (destinationFor(intent) == PROFILE) TabletRailNav.DEST_PROFILE else TabletRailNav.DEST_HOME
+            ?.takeIf { NavPrefs.isEnabled(this, it, tablet = true) }
+            ?: if (destinationFor(intent) == TabletRailNav.DEST_PROFILE) TabletRailNav.DEST_PROFILE else TabletRailNav.DEST_HOME
         configureSystemBars()
 
         val root = FrameLayout(this).apply {
@@ -93,6 +105,7 @@ class MainActivity : Activity() {
             val stage = TabletVerticalStage(this)
             tabletStage = stage
             pageHost = stage
+            rail.applyVisibility(this)
 
             shell.addView(
                 rail,
@@ -134,18 +147,28 @@ class MainActivity : Activity() {
             return
         }
 
-        // 手机端：保持原左右滑动 RootPager + 悬浮底部胶囊导航
+        // 手机端：保持原左右滑动 RootPager + 悬浮底部胶囊导航（导航项按用户配置生成）
         val pager = RootPager(this)
         pageHost = pager
         pager.setOnPageSelectedListener { index ->
-            currentPage = index
+            val dest = navDests.getOrNull(index) ?: TabletRailNav.DEST_HOME
+            currentDest = dest
             if (!pager.isTransitioning()) updateActivePage()
             bottomNavigation?.setSelectedIndex(index)
         }
         pager.setOnPageRevealListener { index ->
-            when (index) {
-                HOME -> (pages[HOME] as? HomeFeedView)?.prepareVisible()
-                DYNAMIC -> (pages[DYNAMIC] as? FollowingDynamicPageView)?.prepareVisible()
+            when (navDests.getOrNull(index)) {
+                TabletRailNav.DEST_HOME ->
+                    (pages[TabletRailNav.DEST_HOME] as? HomeFeedView)?.prepareVisible()
+                TabletRailNav.DEST_DYNAMIC ->
+                    (pages[TabletRailNav.DEST_DYNAMIC] as? FollowingDynamicPageView)?.prepareVisible()
+                TabletRailNav.DEST_WATCH_LATER ->
+                    (pages[TabletRailNav.DEST_WATCH_LATER] as? WatchLaterPageView)?.onPageActivated()
+                TabletRailNav.DEST_FAVORITES ->
+                    (pages[TabletRailNav.DEST_FAVORITES] as? MobileFavoritesPageView)?.onPageActivated()
+                TabletRailNav.DEST_HISTORY ->
+                    (pages[TabletRailNav.DEST_HISTORY] as? TabletHistoryPageView)?.onPageActivated()
+                else -> Unit
             }
         }
         pager.setOnPageScrollListener { progress ->
@@ -160,21 +183,27 @@ class MainActivity : Activity() {
         )
 
         val dock = FrostedBottomNavigation(this).apply {
-            setOnDestinationSelectedListener { destination -> showPage(destination) }
+            setItems(navDests.map { FrostedBottomNavigation.NavItem(it, NavPrefs.labelOf(it)) })
+            setOnDestinationSelectedListener { index ->
+                navDests.getOrNull(index)?.let { showPage(it) }
+            }
             // 已在首页/动态时再点对应项：快速回顶；动态页已在顶部则刷新
-            setOnDestinationReselectedListener { destination ->
-                when {
-                    destination == HOME && currentPage == HOME ->
-                        (pages[HOME] as? HomeFeedView)?.scrollToTop()
-                    destination == DYNAMIC && currentPage == DYNAMIC -> {
-                        val dynamicPage = pages[DYNAMIC] as? FollowingDynamicPageView
+            setOnDestinationReselectedListener { index ->
+                when (navDests.getOrNull(index)) {
+                    TabletRailNav.DEST_HOME ->
+                        (pages[TabletRailNav.DEST_HOME] as? HomeFeedView)?.scrollToTop()
+                    TabletRailNav.DEST_DYNAMIC -> {
+                        val dynamicPage = pages[TabletRailNav.DEST_DYNAMIC] as? FollowingDynamicPageView
                         if (dynamicPage?.scrollToTop() != true) dynamicPage?.refresh()
                     }
+                    else -> Unit
                 }
             }
         }
         bottomNavigation = dock
-        val dockWidth = minOf(dp(248), resources.displayMetrics.widthPixels - dp(48))
+        // 项数多时底栏自动变宽；屏宽不足时贴边收窄
+        val preferredDockWidth = dp(62 * navDests.size.coerceAtLeast(3))
+        val dockWidth = minOf(preferredDockWidth, resources.displayMetrics.widthPixels - dp(32))
         root.addView(
             dock,
             FrameLayout.LayoutParams(
@@ -189,12 +218,12 @@ class MainActivity : Activity() {
         if (BiliSessionStore.isLoggedIn()) {
             BiliSessionStore.preloadProfileIfNeeded(this) { info ->
                 runOnUiThread {
-                    (pages[PROFILE] as? AccountPageView)?.syncCachedProfile(info)
+                    (pages[TabletRailNav.DEST_PROFILE] as? AccountPageView)?.syncCachedProfile(info)
                 }
             }
         }
-        for (index in pages.indices) obtainPage(index)
-        pager.showPage(currentPage, animate = false)
+        navDests.forEach { obtainPage(it) }
+        pager.showPage(navDests.indexOf(currentDest).coerceAtLeast(0), animate = false)
         setContentView(root)
         playPendingThemeTransition(root)
         requestNotificationPermissionIfNeeded()
@@ -203,7 +232,7 @@ class MainActivity : Activity() {
         root.postDelayed({
             if (!isFinishing && !isDestroyed) BiliPlayUrl.prewarm()
         }, 650L)
-        bottomNavigation?.setSelectedIndex(currentPage)
+        bottomNavigation?.setSelectedIndex(navDests.indexOf(currentDest).coerceAtLeast(0))
         root.post {
             bottomNavigation?.alpha = 1f
             bottomNavigation?.translationY = 0f
@@ -221,17 +250,18 @@ class MainActivity : Activity() {
     private fun createTabletPage(dest: Int): View = when (dest) {
         TabletRailNav.DEST_HOME -> HomeFeedView(this, refreshOnEntry, restoredHomeState).also {
             restoredHomeState = null
-            pages[HOME] = it
+            pages[TabletRailNav.DEST_HOME] = it
         }
         TabletRailNav.DEST_SEARCH -> TabletSearchPageView(this)
         TabletRailNav.DEST_DYNAMIC -> FollowingDynamicPageView(this).also {
-            pages[DYNAMIC] = it
+            pages[TabletRailNav.DEST_DYNAMIC] = it
         }
         TabletRailNav.DEST_DOWNLOADS -> DownloadPageView(this, initialTab = DownloadPageView.TAB_VIDEO, onClose = null)
         TabletRailNav.DEST_FAVORITES -> TabletFavoritesPageView(this)
         TabletRailNav.DEST_HISTORY -> TabletHistoryPageView(this)
+        TabletRailNav.DEST_WATCH_LATER -> WatchLaterPageView(this)
         TabletRailNav.DEST_MESSAGE -> MessageCenterPageView(this, showBack = false)
-        else -> AccountPageView(this).also { pages[PROFILE] = it }
+        else -> AccountPageView(this).also { pages[TabletRailNav.DEST_PROFILE] = it }
     }
 
     private fun toggleDarkModeFromRail(anchor: View) {
@@ -264,8 +294,30 @@ class MainActivity : Activity() {
         // 从设置页改完主页方向返回时重新应用
         PlayerSettingsStore.applyHomeOrientation(this)
         resumed = true
+        if (navSignature() != appliedNavSignature) applyNavConfigChange()
         updateActivePage()
         maybeAutoCheckUpdate()
+    }
+
+    private fun navSignature(): String =
+        NavPrefs.visibleDestinations(this, builtAsTablet).joinToString(",")
+
+    /** 从「设置 → 导航栏」返回后同步侧边栏 / 底栏的显示项。 */
+    private fun applyNavConfigChange() {
+        appliedNavSignature = navSignature()
+        if (builtAsTablet) {
+            tabletRail?.applyVisibility(this)
+            if (!NavPrefs.isEnabled(this, currentTabletDest, tablet = true)) {
+                showTabletDestination(TabletRailNav.DEST_HOME, animate = false)
+            } else {
+                tabletRail?.setSelectedDestination(currentTabletDest)
+            }
+            return
+        }
+        val dest = currentDest.takeIf { navDests.contains(it) } ?: TabletRailNav.DEST_HOME
+        currentDest = dest
+        // 手机端底栏项与 RootPager 页一一对应，重建最稳妥
+        recreate()
     }
 
     /**
@@ -376,7 +428,7 @@ class MainActivity : Activity() {
         destinationFor(intent)?.let { dest ->
             if (builtAsTablet) {
                 showTabletDestination(
-                    if (dest == PROFILE) TabletRailNav.DEST_PROFILE else TabletRailNav.DEST_HOME,
+                    if (dest == TabletRailNav.DEST_PROFILE) TabletRailNav.DEST_PROFILE else TabletRailNav.DEST_HOME,
                     animate = true
                 )
             } else {
@@ -407,7 +459,7 @@ class MainActivity : Activity() {
     }
 
     private fun destinationFor(intent: Intent): Int? = when {
-        intent.getBooleanExtra(EXTRA_SWITCH_TO_ACCOUNT, false) -> PROFILE
+        intent.getBooleanExtra(EXTRA_SWITCH_TO_ACCOUNT, false) -> TabletRailNav.DEST_PROFILE
         else -> null
     }
 
@@ -429,6 +481,8 @@ class MainActivity : Activity() {
                         (tabletStage?.getPage(TabletRailNav.DEST_FAVORITES) as? TabletFavoritesPageView)?.onPageActivated()
                     TabletRailNav.DEST_HISTORY ->
                         (tabletStage?.getPage(TabletRailNav.DEST_HISTORY) as? TabletHistoryPageView)?.onPageActivated()
+                    TabletRailNav.DEST_WATCH_LATER ->
+                        (tabletStage?.getPage(TabletRailNav.DEST_WATCH_LATER) as? WatchLaterPageView)?.onPageActivated()
                     TabletRailNav.DEST_MESSAGE ->
                         (tabletStage?.getPage(TabletRailNav.DEST_MESSAGE) as? MessageCenterPageView)
                             ?.setActive(true)
@@ -436,9 +490,22 @@ class MainActivity : Activity() {
             }
             return
         }
-        (pages[HOME] as? HomeFeedView)?.setActive(resumed && currentPage == HOME)
-        (pages[DYNAMIC] as? FollowingDynamicPageView)?.setActive(resumed && currentPage == DYNAMIC)
-        (pages[PROFILE] as? AccountPageView)?.setActive(resumed && currentPage == PROFILE)
+        (pages[TabletRailNav.DEST_HOME] as? HomeFeedView)
+            ?.setActive(resumed && currentDest == TabletRailNav.DEST_HOME)
+        (pages[TabletRailNav.DEST_DYNAMIC] as? FollowingDynamicPageView)
+            ?.setActive(resumed && currentDest == TabletRailNav.DEST_DYNAMIC)
+        (pages[TabletRailNav.DEST_PROFILE] as? AccountPageView)
+            ?.setActive(resumed && currentDest == TabletRailNav.DEST_PROFILE)
+        if (resumed) {
+            when (currentDest) {
+                TabletRailNav.DEST_WATCH_LATER ->
+                    (pages[TabletRailNav.DEST_WATCH_LATER] as? WatchLaterPageView)?.onPageActivated()
+                TabletRailNav.DEST_FAVORITES ->
+                    (pages[TabletRailNav.DEST_FAVORITES] as? MobileFavoritesPageView)?.onPageActivated()
+                TabletRailNav.DEST_HISTORY ->
+                    (pages[TabletRailNav.DEST_HISTORY] as? TabletHistoryPageView)?.onPageActivated()
+            }
+        }
     }
 
     /** Android 13+ 需要运行时授予通知权限，后台下载进度通知依赖它。 */
@@ -550,48 +617,56 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putInt(STATE_CURRENT_PAGE, currentPage)
+        outState.putInt(STATE_CURRENT_DEST, currentDest)
         outState.putInt(STATE_TABLET_DEST, currentTabletDest)
-        val home = (if (builtAsTablet) tabletStage?.getPage(TabletRailNav.DEST_HOME) else pages[HOME]) as? HomeFeedView
+        val home = (if (builtAsTablet) {
+            tabletStage?.getPage(TabletRailNav.DEST_HOME)
+        } else {
+            pages[TabletRailNav.DEST_HOME]
+        }) as? HomeFeedView
         val homeState = if (home == null) restoredHomeState else Bundle().also { home.saveState(it) }
         if (homeState != null) outState.putBundle(STATE_HOME, homeState)
         super.onSaveInstanceState(outState)
     }
 
-    private fun obtainPage(index: Int): View {
-        pages[index]?.let { return it }
-        val page = createRootPage(index).apply {
-            contentDescription = pageDescription(index)
+    private fun obtainPage(dest: Int): View {
+        pages[dest]?.let { return it }
+        val page = createRootPage(dest).apply {
+            contentDescription = pageDescription(dest)
         }
         (pageHost as RootPager).addPage(page)
-        pages[index] = page
+        pages[dest] = page
         return page
     }
 
-    private fun createRootPage(index: Int): View = when (index) {
-        HOME -> HomeFeedView(this, refreshOnEntry, restoredHomeState).also { restoredHomeState = null }
-        DYNAMIC -> FollowingDynamicPageView(this)
+    private fun createRootPage(dest: Int): View = when (dest) {
+        TabletRailNav.DEST_HOME -> HomeFeedView(this, refreshOnEntry, restoredHomeState).also {
+            restoredHomeState = null
+        }
+        TabletRailNav.DEST_DYNAMIC -> FollowingDynamicPageView(this)
+        TabletRailNav.DEST_DOWNLOADS ->
+            DownloadPageView(this, initialTab = DownloadPageView.TAB_VIDEO, onClose = null)
+        TabletRailNav.DEST_FAVORITES -> MobileFavoritesPageView(this)
+        TabletRailNav.DEST_HISTORY -> TabletHistoryPageView(this)
+        TabletRailNav.DEST_WATCH_LATER -> WatchLaterPageView(this)
         else -> AccountPageView(this)
     }
 
     /** 根页面切换：底栏点击与左右滑动走同一个滑动容器。 */
-    private fun showPage(destination: Int) {
-        if (destination !in pages.indices) return
-        if (destination == currentPage) {
-            bottomNavigation?.setSelectedIndex(destination)
-            tabletRail?.setSelectedDestination(destination)
+    private fun showPage(dest: Int) {
+        val index = navDests.indexOf(dest)
+        if (index < 0) return
+        if (dest == currentDest) {
+            bottomNavigation?.setSelectedIndex(index)
             return
         }
-        if (destination == HOME) (pages[HOME] as? HomeFeedView)?.prepareVisible()
-        val previous = currentPage
-        currentPage = destination
-        bottomNavigation?.setSelectedIndex(destination)
-        tabletRail?.setSelectedDestination(destination)
-        (pageHost as? RootPager)?.showPage(destination, animate = !reducedMotion)
+        if (dest == TabletRailNav.DEST_HOME) (pages[TabletRailNav.DEST_HOME] as? HomeFeedView)?.prepareVisible()
+        currentDest = dest
+        bottomNavigation?.setSelectedIndex(index)
+        (pageHost as? RootPager)?.showPage(index, animate = !reducedMotion)
         if ((pageHost as? RootPager)?.isTransitioning() != true) {
             updateActivePage()
         }
-        if (previous == destination) return
     }
 
     private fun configureSystemBars() {
@@ -697,20 +772,13 @@ class MainActivity : Activity() {
         return (corners.maxOrNull() ?: 1.0).toFloat() + dp(24).toFloat()
     }
 
-    private fun pageDescription(index: Int): String = when (index) {
-        HOME -> "首页"
-        DYNAMIC -> "关注动态"
-        else -> "我的"
-    }
+    private fun pageDescription(dest: Int): String = NavPrefs.labelOf(dest)
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private companion object {
-        const val HOME = 0
-        const val DYNAMIC = 1
-        const val PROFILE = 2
-        const val STATE_CURRENT_PAGE = "main_current_page"
+        const val STATE_CURRENT_DEST = "main_current_dest"
         const val STATE_TABLET_DEST = "main_tablet_dest"
         const val STATE_HOME = "main_home_state"
         const val PREFS_NAME = "yuibili_settings"

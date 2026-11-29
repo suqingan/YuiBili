@@ -640,6 +640,10 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         menuRow(MenuIconView.HISTORY, "历史记录") {
             openSubPage(ProfileSubActivity.MODE_HISTORY)
         }
+        addMenuDivider()
+        menuRow(MenuIconView.WATCH_LATER, "稍后再看") {
+            openSubPage(ProfileSubActivity.MODE_WATCH_LATER)
+        }
         if (includeFavorites) {
             addMenuDivider()
             menuRow(MenuIconView.FAVORITE, "我的收藏") {
@@ -1280,6 +1284,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             const val DOWNLOADS = 5
             const val MOON = 6
             const val SETTINGS = 7
+            const val WATCH_LATER = 8
         }
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1361,6 +1366,16 @@ class AccountPageView(context: Context) : LinearLayout(context) {
                     path.quadTo(cx - dpf(1.5f), cy - dpf(0.5f), cx + r * 0.77f, cy + r * 0.64f)
                     path.close()
                     canvas.drawPath(path, paint)
+                }
+                WATCH_LATER -> {
+                    // 时钟 + 右下角加号：与侧边栏「稍后再看」保持同一造型
+                    canvas.drawCircle(cx - dpf(0.8f), cy - dpf(0.8f), dpf(6.2f), paint)
+                    canvas.drawLine(cx - dpf(0.8f), cy - dpf(0.8f), cx - dpf(0.8f), cy - dpf(4.2f), paint)
+                    canvas.drawLine(cx - dpf(0.8f), cy - dpf(0.8f), cx + dpf(2.2f), cy + dpf(0.9f), paint)
+                    val plusX = cx + dpf(5.6f)
+                    val plusY = cy + dpf(5.6f)
+                    canvas.drawLine(plusX - dpf(2.2f), plusY, plusX + dpf(2.2f), plusY, paint)
+                    canvas.drawLine(plusX, plusY - dpf(2.2f), plusX, plusY + dpf(2.2f), paint)
                 }
                 SETTINGS -> {
                     // 细齿轮：内圈 + 八颗齿，保持与其他菜单图标同样的线性风格

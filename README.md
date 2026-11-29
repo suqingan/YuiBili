@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="版本" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.0.1beta7-ff8fb1?style=flat-square"/>
+  <img alt="版本" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.0.1beta8-ff8fb1?style=flat-square"/>
   <img alt="架构" src="https://img.shields.io/badge/ABI-arm64--v8a-4c9aff?style=flat-square"/>
   <img alt="系统" src="https://img.shields.io/badge/Android-6.0%2B-6cc24a?style=flat-square"/>
 </p>
@@ -22,7 +22,7 @@
 
 ## 作者与项目来源
 
-- **改版作者**：[suqingan](https://github.com/suqingan)（本仓库维护者，beta1–beta7 的改版开发者）
+- **改版作者**：[suqingan](https://github.com/suqingan)（本仓库维护者，beta1–beta8 的改版开发者）
 - **原作者**：[xiaoyuili](https://github.com/xiaoyuili)
 - **上游项目**：[Yui-Little/YuiBili](https://github.com/Yui-Little/YuiBili) → [xiaoyuili/YuiBili](https://github.com/xiaoyuili/YuiBili)
 
@@ -60,6 +60,13 @@
 - 弹幕列表可正常关闭
 - 同步一批细节优化：平板消息页一级化、动态缩略图布局、设置开关样式、回复@精准定位等
 - 安装包开启 R8 压缩，体积约 3.4 MB
+
+### v1.0.1beta8
+- 新增「稍后再看」：视频详情页在「下载」与「分享」之间加入入口，一点即加入/移出
+- 「我的 → 内容与工具」新增「稍后再看」列表，支持长按移出与一键清空
+- 设置页新增「导航栏」分组：平板侧边栏固定 首页/搜索/收藏/历史，动态、下载、稍后再看可自由开关
+- 手机底栏固定 首页/我的，动态、下载、收藏、历史、稍后再看均可自由开关，项数变化时自动收窄间距
+- 更新弹窗的说明文字不再显示 Markdown 星号，横屏下底部入口不再被挤出屏幕
 
 ### v1.0.1beta7
 - 修复多P 稿件在同时属于合集时只认 P1、无法切到其他分P 的问题：详情页新增「分P」切换条（当前 P 高亮 + 一键切换，右侧「全部」可打开完整分P 列表）

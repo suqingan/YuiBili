@@ -15,11 +15,17 @@ import kotlin.math.abs
 /**
  * 紧凑悬浮胶囊底栏：居中圆角胶囊 Dock + 微描边与轻阴影 + 滑动柔粉选中胶囊。
  * 全自绘单 Canvas 渲染，支持点击、长按拖拽切换，以及随页面滑动实时联动进度。
+ *
+ * 导航项可通过 [setItems] 动态配置（首页 / 动态 / 下载 / 收藏 / 历史 / 稍后再看 / 我的），
+ * 项目数量变化时会自动收窄图标与标签字号。
  */
 class FrostedBottomNavigation @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
+
+    /** 一个底栏项：目的地常量 + 展示文案。 */
+    data class NavItem(val dest: Int, val label: String)
 
     private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -35,8 +41,11 @@ class FrostedBottomNavigation @JvmOverloads constructor(
     private val pillRect = RectF()
     private val path = Path()
 
+    /** 当前导航项；默认「首页 / 动态 / 我的」，与历史行为一致。 */
+    private var navItems: List<NavItem> = DEFAULT_ITEMS
+
     private var selectedIndex = 0
-    /** 连续高亮中心：0.5f = 首页，1.5f = 动态，2.5f = 我的。 */
+    /** 连续高亮中心：第 i 项为 i + 0.5f。 */
     private var frameCenter = 0.5f
     private var pressScale = 1f
     private var frameAnimation: SpringAnimation? = null
@@ -70,6 +79,23 @@ class FrostedBottomNavigation @JvmOverloads constructor(
         frameCenter = 0.5f
     }
 
+    val itemCount: Int get() = navItems.size
+
+    /** 重新配置导航项；[keepSelection] 为 true 时尽量保持当前选中目的地。 */
+    fun setItems(items: List<NavItem>) {
+        if (items.isEmpty()) return
+        if (items == navItems) return
+        val selectedDest = navItems.getOrNull(selectedIndex)?.dest
+        navItems = items
+        val newIndex = selectedDest?.let { dest -> items.indexOfFirst { it.dest == dest } } ?: -1
+        selectedIndex = if (newIndex >= 0) newIndex else 0
+        frameCenter = selectedIndex + 0.5f
+        frameAnimation?.cancel()
+        invalidate()
+    }
+
+    fun indexOfDestination(dest: Int): Int = navItems.indexOfFirst { it.dest == dest }
+
     fun setOnDestinationSelectedListener(listener: (Int) -> Unit) {
         destinationListener = listener
     }
@@ -79,7 +105,7 @@ class FrostedBottomNavigation @JvmOverloads constructor(
     }
 
     fun setSelectedIndex(index: Int) {
-        if (index !in 0 until ITEM_COUNT) return
+        if (index !in navItems.indices) return
         selectedIndex = index
         val target = index + 0.5f
         if (abs(frameCenter - target) < 0.002f && frameAnimation?.isRunning != true) {
@@ -105,9 +131,10 @@ class FrostedBottomNavigation @JvmOverloads constructor(
         }
     }
 
-    /** 跟随页面滑动进度（0f..ITEM_COUNT-1）实时同步胶囊位置与高亮权重。 */
+    /** 跟随页面滑动进度（0f..itemCount-1）实时同步胶囊位置与高亮权重。 */
     fun setScrollProgress(progress: Float) {
-        val target = progress.coerceIn(0f, (ITEM_COUNT - 1).toFloat()) + 0.5f
+        if (navItems.isEmpty()) return
+        val target = progress.coerceIn(0f, (navItems.size - 1).toFloat()) + 0.5f
         if (frameAnimation?.isRunning == true) frameAnimation?.cancel()
         if (abs(frameCenter - target) < 0.001f) return
         frameCenter = target
@@ -116,7 +143,7 @@ class FrostedBottomNavigation @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0 || navItems.isEmpty()) return
         val c = Ds.colors
         val insetH = dp(4f)
         val insetV = dp(4f)
@@ -147,13 +174,13 @@ class FrostedBottomNavigation @JvmOverloads constructor(
         val innerPad = dp(4f)
         val contentLeft = dockBounds.left + innerPad
         val contentWidth = (dockBounds.width() - innerPad * 2f).coerceAtLeast(1f)
-        val itemWidth = contentWidth / ITEM_COUNT
+        val itemWidth = contentWidth / navItems.size
         val cy = dockBounds.centerY()
 
         // 选中项柔粉胶囊指示器
         drawPillIndicator(canvas, contentLeft + itemWidth * frameCenter, itemWidth, dockBounds.height() - innerPad * 2f, cy)
 
-        for (item in 0 until ITEM_COUNT) {
+        for (item in navItems.indices) {
             val centerX = contentLeft + itemWidth * (item + 0.5f)
             val dist = abs(frameCenter - (item + 0.5f))
             val activeWeight = (1f - dist * 2f).coerceIn(0f, 1f)
@@ -162,8 +189,8 @@ class FrostedBottomNavigation @JvmOverloads constructor(
             val save = canvas.save()
             val scale = if (item == selectedIndex) pressScale else 1f
             if (scale != 1f) canvas.scale(scale, scale, centerX, cy)
-            drawIcon(canvas, item, centerX, cy - dp(7.5f), active, activeWeight)
-            drawLabel(canvas, item, centerX, cy + dp(13.5f), active, activeWeight)
+            drawIcon(canvas, navItems[item].dest, centerX, cy - dp(7.5f), active, activeWeight)
+            drawLabel(canvas, navItems[item].label, centerX, cy + dp(13.5f), active, activeWeight, itemWidth)
             canvas.restoreToCount(save)
         }
     }
@@ -190,7 +217,7 @@ class FrostedBottomNavigation @JvmOverloads constructor(
 
     private fun drawIcon(
         canvas: Canvas,
-        item: Int,
+        dest: Int,
         x: Float,
         y: Float,
         active: Boolean,
@@ -202,28 +229,47 @@ class FrostedBottomNavigation @JvmOverloads constructor(
         iconPaint.strokeJoin = Paint.Join.ROUND
         iconPaint.strokeWidth = (1.6f + 0.35f * activeWeight) * density
         iconPaint.color = mixColor(c.muted, c.accent, activeWeight)
-        when (item) {
-            0 -> drawHomeIcon(canvas, x, y)
-            1 -> drawDynamicIcon(canvas, x, y)
+        when (dest) {
+            TabletRailNav.DEST_HOME -> drawHomeIcon(canvas, x, y)
+            TabletRailNav.DEST_DYNAMIC -> drawDynamicIcon(canvas, x, y)
+            TabletRailNav.DEST_DOWNLOADS -> drawDownloadIcon(canvas, x, y)
+            TabletRailNav.DEST_FAVORITES -> drawStarIcon(canvas, x, y)
+            TabletRailNav.DEST_HISTORY -> drawHistoryIcon(canvas, x, y)
+            TabletRailNav.DEST_WATCH_LATER -> drawWatchLaterIcon(canvas, x, y, active)
+            TabletRailNav.DEST_SEARCH -> drawSearchIcon(canvas, x, y)
+            TabletRailNav.DEST_MESSAGE -> drawMessageIcon(canvas, x, y)
             else -> drawProfileIcon(canvas, x, y)
         }
     }
 
     private fun drawLabel(
         canvas: Canvas,
-        item: Int,
+        label: String,
         x: Float,
         y: Float,
         active: Boolean,
-        activeWeight: Float
+        activeWeight: Float,
+        itemWidth: Float
     ) {
         val c = Ds.colors
         labelPaint.style = Paint.Style.FILL
         labelPaint.textAlign = Paint.Align.CENTER
-        labelPaint.textSize = 10f * resources.displayMetrics.scaledDensity
         labelPaint.typeface = Ds.body(active)
         labelPaint.color = mixColor(c.muted, c.accent, activeWeight)
-        canvas.drawText(LABELS[item], x, y, labelPaint)
+        val baseSize = (when {
+            navItems.size >= 7 -> 8.0f
+            navItems.size >= 6 -> 8.8f
+            navItems.size >= 5 -> 9.4f
+            else -> 10f
+        }) * resources.displayMetrics.scaledDensity
+        labelPaint.textSize = baseSize
+        // 四字标签（稍后再看）在窄项里按可用宽度等比缩小，避免压到相邻项
+        val available = (itemWidth - dp(5f)).coerceAtLeast(dp(18f))
+        val measured = labelPaint.measureText(label)
+        if (measured > available && measured > 0f) {
+            labelPaint.textSize = baseSize * (available / measured)
+        }
+        canvas.drawText(label, x, y, labelPaint)
     }
 
     /** 动态：闪电轮廓，呼应「关注动态」的信息流语义。 */
@@ -270,6 +316,94 @@ class FrostedBottomNavigation @JvmOverloads constructor(
         canvas.drawPath(path, iconPaint)
     }
 
+    private fun drawDownloadIcon(canvas: Canvas, x: Float, y: Float) {
+        canvas.drawLine(x, y - dp(6.6f), x, y + dp(1.6f), iconPaint)
+        path.rewind()
+        path.moveTo(x - dp(3.4f), y - dp(0.9f))
+        path.lineTo(x, y + dp(2.6f))
+        path.lineTo(x + dp(3.4f), y - dp(0.9f))
+        canvas.drawPath(path, iconPaint)
+        path.rewind()
+        path.moveTo(x - dp(5.8f), y + dp(3.4f))
+        path.lineTo(x - dp(5.8f), y + dp(5.2f))
+        path.quadTo(x - dp(5.8f), y + dp(6.4f), x - dp(4.5f), y + dp(6.4f))
+        path.lineTo(x + dp(4.5f), y + dp(6.4f))
+        path.quadTo(x + dp(5.8f), y + dp(6.4f), x + dp(5.8f), y + dp(5.2f))
+        path.lineTo(x + dp(5.8f), y + dp(3.4f))
+        canvas.drawPath(path, iconPaint)
+    }
+
+    private fun drawStarIcon(canvas: Canvas, x: Float, y: Float) {
+        val outer = dp(7.6f)
+        val inner = outer * 0.42f
+        path.rewind()
+        for (i in 0 until 10) {
+            val angle = Math.toRadians((-90.0 + i * 36.0))
+            val radius = if (i % 2 == 0) outer else inner
+            val px = x + (radius * kotlin.math.cos(angle)).toFloat()
+            val py = y + (radius * kotlin.math.sin(angle)).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+        canvas.drawPath(path, iconPaint)
+    }
+
+    private fun drawHistoryIcon(canvas: Canvas, x: Float, y: Float) {
+        canvas.drawCircle(x, y, dp(6.6f), iconPaint)
+        path.rewind()
+        path.moveTo(x, y - dp(3.6f))
+        path.lineTo(x, y + dp(0.2f))
+        path.lineTo(x + dp(3.0f), y + dp(1.9f))
+        canvas.drawPath(path, iconPaint)
+    }
+
+    private fun drawWatchLaterIcon(canvas: Canvas, x: Float, y: Float, active: Boolean) {
+        canvas.drawCircle(x - dp(0.7f), y - dp(0.7f), dp(6.2f), iconPaint)
+        path.rewind()
+        path.moveTo(x - dp(0.7f), y - dp(0.7f))
+        path.lineTo(x - dp(0.7f), y - dp(4.2f))
+        path.moveTo(x - dp(0.7f), y - dp(0.7f))
+        path.lineTo(x + dp(2.2f), y + dp(1.1f))
+        canvas.drawPath(path, iconPaint)
+        val plusX = x + dp(5.6f)
+        val plusY = y + dp(5.6f)
+        canvas.drawLine(plusX - dp(2.2f), plusY, plusX + dp(2.2f), plusY, iconPaint)
+        canvas.drawLine(plusX, plusY - dp(2.2f), plusX, plusY + dp(2.2f), iconPaint)
+    }
+
+    private fun drawSearchIcon(canvas: Canvas, x: Float, y: Float) {
+        val r = dp(5.0f)
+        val cx = x - dp(1.1f)
+        val cy = y - dp(1.1f)
+        canvas.drawCircle(cx, cy, r, iconPaint)
+        canvas.drawLine(cx + r * 0.72f, cy + r * 0.72f, x + dp(6.2f), y + dp(6.2f), iconPaint)
+    }
+
+    private fun drawMessageIcon(canvas: Canvas, x: Float, y: Float) {
+        val left = x - dp(6.4f)
+        val right = x + dp(6.4f)
+        val top = y - dp(4.6f)
+        val bottom = y + dp(4.6f)
+        val corner = dp(1.4f)
+        path.rewind()
+        path.moveTo(left + corner, top)
+        path.lineTo(right - corner, top)
+        path.quadTo(right, top, right, top + corner)
+        path.lineTo(right, bottom - corner)
+        path.quadTo(right, bottom, right - corner, bottom)
+        path.lineTo(left + corner, bottom)
+        path.quadTo(left, bottom, left, bottom - corner)
+        path.lineTo(left, top + corner)
+        path.quadTo(left, top, left + corner, top)
+        path.close()
+        canvas.drawPath(path, iconPaint)
+        path.rewind()
+        path.moveTo(left + dp(0.4f), top + dp(0.9f))
+        path.lineTo(x, y + dp(1.2f))
+        path.lineTo(right - dp(0.4f), top + dp(0.9f))
+        canvas.drawPath(path, iconPaint)
+    }
+
     private fun animatePress(pressed: Boolean) {
         if (MotionTokens.isReduced(context)) return
         pressAnimation?.cancel()
@@ -281,6 +415,7 @@ class FrostedBottomNavigation @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (navItems.isEmpty()) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (event.y < 0f || event.y > height) return false
@@ -347,14 +482,17 @@ class FrostedBottomNavigation @JvmOverloads constructor(
         super.performClick()
         return true
     }
+
     private fun itemAt(x: Float): Int {
+        if (navItems.isEmpty()) return 0
         val contentLeft = dp(8f)
         val contentWidth = (width - contentLeft * 2f).coerceAtLeast(1f)
-        return (((x - contentLeft) / (contentWidth / ITEM_COUNT)).toInt()).coerceIn(0, ITEM_COUNT - 1)
+        return (((x - contentLeft) / (contentWidth / navItems.size)).toInt())
+            .coerceIn(0, navItems.size - 1)
     }
 
     private fun selectDestination(destination: Int) {
-        if (destination !in 0 until ITEM_COUNT || destination == selectedIndex) return
+        if (destination !in navItems.indices || destination == selectedIndex) return
         destinationListener?.invoke(destination) ?: setSelectedIndex(destination)
     }
 
@@ -383,18 +521,21 @@ class FrostedBottomNavigation @JvmOverloads constructor(
 
     private fun dp(value: Float): Float = value * density
 
-    private companion object {
-        const val ITEM_COUNT = 3
-        val LABELS = arrayOf("首页", "动态", "我的")
+    companion object {
+        val DEFAULT_ITEMS = listOf(
+            NavItem(TabletRailNav.DEST_HOME, "首页"),
+            NavItem(TabletRailNav.DEST_DYNAMIC, "动态"),
+            NavItem(TabletRailNav.DEST_PROFILE, "我的")
+        )
 
-        val FRAME_CENTER = object : androidx.dynamicanimation.animation.FloatPropertyCompat<FrostedBottomNavigation>("frameCenter") {
+        private val FRAME_CENTER = object : androidx.dynamicanimation.animation.FloatPropertyCompat<FrostedBottomNavigation>("frameCenter") {
             override fun getValue(target: FrostedBottomNavigation): Float = target.frameCenter
             override fun setValue(target: FrostedBottomNavigation, value: Float) {
                 target.frameCenter = value
                 target.invalidate()
             }
         }
-        val PRESS_SCALE = object : androidx.dynamicanimation.animation.FloatPropertyCompat<FrostedBottomNavigation>("pressScale") {
+        private val PRESS_SCALE = object : androidx.dynamicanimation.animation.FloatPropertyCompat<FrostedBottomNavigation>("pressScale") {
             override fun getValue(target: FrostedBottomNavigation): Float = target.pressScale
             override fun setValue(target: FrostedBottomNavigation, value: Float) {
                 target.pressScale = value

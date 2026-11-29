@@ -114,11 +114,14 @@ class ProfileSubActivity : Activity() {
     private val previewQueue = ArrayDeque<Pair<FavoriteFolder, (List<VideoItem>) -> Unit>>()
     private var previewInFlight = 0
     private val maxPreviewConcurrent = 2
+    /** 从手机端「收藏」页点进某个收藏夹时，加载完收藏夹后直接进入该夹。 */
+    private var pendingFavMediaId = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Theme.init(this)
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_HISTORY
+        pendingFavMediaId = intent.getLongExtra(EXTRA_FAV_MEDIA_ID, 0L)
         Theme.applySystemBars(this)
         PlayerSettingsStore.applyHomeOrientation(this)
         window.setBackgroundDrawable(ColorDrawable(COLOR_BACKGROUND))
@@ -148,7 +151,7 @@ class ProfileSubActivity : Activity() {
         }
         header.addView(titleView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
-        if (mode == MODE_HISTORY) {
+        if (mode == MODE_HISTORY || mode == MODE_WATCH_LATER) {
             val clearBtn = TextView(this).apply {
                 text = "清空"
                 textSize = 12.5f
@@ -158,7 +161,9 @@ class ProfileSubActivity : Activity() {
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 visibility = View.GONE
                 Ds.bindPressFeedback(this, 0.94f)
-                setOnClickListener { confirmClearHistory() }
+                setOnClickListener {
+                    if (mode == MODE_WATCH_LATER) confirmClearWatchLater() else confirmClearHistory()
+                }
             }
             clearBtnRef = clearBtn
             header.addView(clearBtn, LinearLayout.LayoutParams(
@@ -283,6 +288,7 @@ class ProfileSubActivity : Activity() {
 
         when (mode) {
             MODE_HISTORY -> renderHistory()
+            MODE_WATCH_LATER -> renderWatchLater()
             MODE_FAVORITES -> loadFavorites()
             MODE_DOWNLOADS -> renderDownloads()
             MODE_SPONSOR -> renderSponsor()
@@ -303,6 +309,7 @@ class ProfileSubActivity : Activity() {
         MODE_SPONSOR -> "赞助开发"
         MODE_ABOUT -> "关于软件"
         MODE_SETTINGS -> "播放设置"
+        MODE_WATCH_LATER -> "稍后再看"
         else -> "历史记录"
     }
 
@@ -600,6 +607,121 @@ class ProfileSubActivity : Activity() {
         )
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // 1.5 稍后再看（远端一次性列表 + 长按移除 + 清空）
+    // ═══════════════════════════════════════════════════════════════
+
+    private fun renderWatchLater() {
+        val gen = ++pageSessionGen
+        listBox.removeAllViews()
+        clearBtnRef?.visibility = View.GONE
+        scroll.scrollTo(0, 0)
+
+        if (!BiliSessionStore.isLoggedIn()) {
+            listBox.addView(
+                emptyActionCard(
+                    title = "登录后使用稍后再看",
+                    subtitle = "在「我的」里扫码登录，即可同步 B 站账号的稍后再看列表"
+                )
+            )
+            return
+        }
+
+        listBox.addView(loadingHint("正在加载稍后再看…"))
+        BiliApi.fetchWatchLater { videos, error ->
+            if (isFinishing || isDestroyed || gen != pageSessionGen) return@fetchWatchLater
+            listBox.removeAllViews()
+            if (error != null) {
+                listBox.addView(
+                    emptyActionCard(
+                        title = "加载失败",
+                        subtitle = error,
+                        actionLabel = "重新加载"
+                    ) { renderWatchLater() }
+                )
+                return@fetchWatchLater
+            }
+            if (videos.isEmpty()) {
+                clearBtnRef?.visibility = View.GONE
+                listBox.addView(
+                    emptyActionCard(
+                        title = "稍后再看是空的",
+                        subtitle = "在视频详情页点「稍后再看」，就会出现在这里"
+                    )
+                )
+                return@fetchWatchLater
+            }
+
+            clearBtnRef?.visibility = View.VISIBLE
+            var animIndex = 0
+            videos.forEach { item ->
+                lateinit var rowRef: View
+                rowRef = buildVideoCardRow(
+                    bvid = item.bvid,
+                    title = item.title,
+                    meta = item.owner,
+                    cover = item.cover,
+                    durationSec = item.duration,
+                    progressSec = item.watchProgressSec,
+                    aid = item.aid,
+                    cid = item.cid,
+                    resumeMs = historyResumeMs(item.watchProgressSec, item.duration),
+                    onLongClick = {
+                        showActionSheet(
+                            title = item.title,
+                            actions = listOf(
+                                "立即播放" to {
+                                    VideoDetailActivity.open(
+                                        this@ProfileSubActivity,
+                                        item.bvid,
+                                        item.aid,
+                                        item.cid,
+                                        historyResumeMs(item.watchProgressSec, item.duration)
+                                    )
+                                },
+                                "从稍后再看移除" to { removeWatchLaterItem(item, rowRef) }
+                            )
+                        )
+                    }
+                )
+                listBox.addView(rowRef, cardRowLayoutParams())
+                animateRowIn(rowRef, animIndex++)
+            }
+        }
+    }
+
+    private fun removeWatchLaterItem(item: VideoItem, rowView: View) {
+        BiliApi.removeWatchLater(item.aid) { ok, error ->
+            if (isFinishing || isDestroyed) return@removeWatchLater
+            if (!ok) {
+                Toast.makeText(this, error ?: "移出失败，请稍后再试", Toast.LENGTH_SHORT).show()
+                return@removeWatchLater
+            }
+            runCatching { listBox.removeView(rowView) }
+            Toast.makeText(this, "已从稍后再看移除", Toast.LENGTH_SHORT).show()
+            if (listBox.childCount == 0) renderWatchLater()
+        }
+    }
+
+    private fun confirmClearWatchLater() {
+        showConfirmDialog(
+            title = "清空稍后再看",
+            message = "将清空 B 站账号下「稍后再看」的全部视频，不可恢复。",
+            confirmText = "清空",
+            onConfirm = {
+                BiliApi.clearWatchLater { ok, error ->
+                    if (isFinishing || isDestroyed) return@clearWatchLater
+                    if (!ok) {
+                        Toast.makeText(this, error ?: "清空失败", Toast.LENGTH_SHORT).show()
+                        return@clearWatchLater
+                    }
+                    Toast.makeText(this, "已清空稍后再看", Toast.LENGTH_SHORT).show()
+                    renderWatchLater()
+                }
+            }
+        )
+    }
+
     private fun setHistoryFooter(view: View) {
         removeHistoryFooter()
         historyFooterRow = view
@@ -839,6 +961,16 @@ class ProfileSubActivity : Activity() {
             if (folders.isEmpty()) {
                 listBox.addView(emptyActionCard("还没有收藏夹", "在视频详情页点收藏即可创建并管理"))
                 return@fetchFavoriteFolders
+            }
+
+            // 从手机端「收藏」根页面直接点进某个收藏夹：跳过夹列表，直接进入夹内
+            val pendingId = pendingFavMediaId
+            if (pendingId > 0L) {
+                pendingFavMediaId = 0L
+                folders.firstOrNull { it.id == pendingId }?.let { target ->
+                    openFavoriteFolder(target)
+                    return@fetchFavoriteFolders
+                }
             }
 
             if (LayoutMode.isWideScreen(this)) {
@@ -2493,8 +2625,48 @@ class ProfileSubActivity : Activity() {
         listBox.addView(globalCard)
         listBox.addView(hint("主页方向设置退出设置后生效；自动全屏仅对播放页横屏进入时生效。"))
 
+        // ── 导航栏显示项：必选项固定，可选项自由开关 ──
+        val tabletMode = LayoutMode.isTablet
+        val navCard = newCard()
+        val optionalDests = NavPrefs.optionalDestinations(tabletMode)
+        optionalDests.forEachIndexed { index, dest ->
+            if (index > 0) cardDivider(navCard)
+            val description = when (dest) {
+                TabletRailNav.DEST_DYNAMIC -> "关注动态信息流"
+                TabletRailNav.DEST_DOWNLOADS -> "离线缓存与下载管理"
+                TabletRailNav.DEST_FAVORITES -> "我的收藏与收藏夹"
+                TabletRailNav.DEST_HISTORY -> "观看历史记录"
+                else -> "收藏起来稍后观看的视频"
+            }
+            switchRow(
+                navCard,
+                NavPrefs.labelOf(dest),
+                NavPrefs.isEnabled(this, dest, tabletMode),
+                description
+            ) { next ->
+                NavPrefs.setEnabled(this, dest, next, tabletMode)
+                Toast.makeText(
+                    this,
+                    if (next) "已显示「${NavPrefs.labelOf(dest)}」" else "已隐藏「${NavPrefs.labelOf(dest)}」",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        listBox.addView(sectionHeader("导航栏", 18))
+        listBox.addView(navCard)
+        listBox.addView(
+            hint(
+                if (tabletMode) {
+                    "固定显示：首页、搜索、收藏、历史（「消息」「我的」常驻底部）。返回主界面即可看到侧边栏变化。"
+                } else {
+                    "固定显示：首页、我的。返回主界面即可看到底栏变化；全部开启时底栏会自动收窄图标间距。"
+                }
+            )
+        )
+
         animateRowIn(orientationCard, 0)
         animateRowIn(globalCard, 1)
+        animateRowIn(navCard, 2)
     }
 
     /** 用系统浏览器打开外部链接。 */
@@ -2561,9 +2733,15 @@ class ProfileSubActivity : Activity() {
         val notes = release.body
             .replace(Regex("""^#{1,6}\s*""", RegexOption.MULTILINE), "")
             .replace(Regex("""```[^`]*```"""), "")
+            .replace("**", "")
             .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()
         if (notes.isNotBlank()) {
+            // 说明区高度随屏幕收缩，避免横屏/小屏时把下方按钮挤出可视区
+            val notesHeight = minOf(
+                dp(180),
+                (resources.displayMetrics.heightPixels * 0.28f).toInt()
+            ).coerceAtLeast(dp(64))
             panel.addView(ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 isVerticalFadingEdgeEnabled = true
@@ -2577,7 +2755,7 @@ class ProfileSubActivity : Activity() {
                     setPadding(0, 0, 0, dp(10))
                 })
             }, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(180)
+                LinearLayout.LayoutParams.MATCH_PARENT, notesHeight
             ).apply { topMargin = dp(14) })
         }
 
@@ -3202,6 +3380,8 @@ class ProfileSubActivity : Activity() {
         const val MODE_SPONSOR = "sponsor"
         const val MODE_ABOUT = "about"
         const val MODE_SETTINGS = "settings"
+        const val MODE_WATCH_LATER = "watchlater"
+        const val EXTRA_FAV_MEDIA_ID = "fav_media_id"
         private const val REQUEST_CREATE_FOLDER = 4101
     }
 }

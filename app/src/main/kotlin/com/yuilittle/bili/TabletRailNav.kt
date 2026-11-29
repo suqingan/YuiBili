@@ -34,7 +34,8 @@ internal class TabletRailNav(
         const val DEST_HISTORY = 5
         const val DEST_MESSAGE = 6
         const val DEST_PROFILE = 7
-        const val DEST_COUNT = 8
+        const val DEST_WATCH_LATER = 8
+        const val DEST_COUNT = 9
     }
 
     private var selectedDest = DEST_HOME
@@ -74,6 +75,7 @@ internal class TabletRailNav(
         addNavItem(DEST_DOWNLOADS, RailItemView.KIND_DOWNLOAD, "下载")
         addNavItem(DEST_FAVORITES, RailItemView.KIND_FAVORITE, "收藏")
         addNavItem(DEST_HISTORY, RailItemView.KIND_HISTORY, "历史")
+        addNavItem(DEST_WATCH_LATER, RailItemView.KIND_WATCH_LATER, "稍后再看")
 
         // 弹性留白：将「消息 / 我的」置于「夜间模式」正上方
         addView(View(context), LayoutParams(0, 0, 1f))
@@ -104,6 +106,15 @@ internal class TabletRailNav(
         }
     }
 
+    /** 依据「设置 → 导航栏」里的开关，显示或隐藏可选入口。 */
+    fun applyVisibility(context: Context) {
+        val visible = NavPrefs.visibleDestinations(context, tablet = true).toSet()
+        for (i in items.indices) {
+            items[i]?.visibility = if (visible.contains(i)) View.VISIBLE else View.GONE
+        }
+        if (!visible.contains(selectedDest)) setSelectedDestination(DEST_HOME)
+    }
+
     private class RailItemView(
         context: Context,
         private val kind: Int,
@@ -119,6 +130,7 @@ internal class TabletRailNav(
             const val KIND_PROFILE = 5
             const val KIND_DYNAMIC = 6
             const val KIND_MESSAGE = 7
+            const val KIND_WATCH_LATER = 8
         }
 
         private val iconView: RailIconCanvas
@@ -260,6 +272,19 @@ internal class TabletRailNav(
                     path.lineTo(cx + 0.6f * d, cy - 1.2f * d)
                     path.close()
                     canvas.drawPath(path, paint)
+                }
+                RailItemView.KIND_WATCH_LATER -> {
+                    // 时钟轮廓 + 右下角加号：呼应「稍后再看」
+                    canvas.drawCircle(cx - 0.9f * d, cy - 0.9f * d, 5.4f * d, paint)
+                    path.rewind()
+                    path.moveTo(cx - 0.9f * d, cy - 4.2f * d)
+                    path.lineTo(cx - 0.9f * d, cy - 0.9f * d)
+                    path.lineTo(cx + 2.0f * d, cy + 0.9f * d)
+                    canvas.drawPath(path, paint)
+                    val plusX = cx + 5.4f * d
+                    val plusY = cy + 5.4f * d
+                    canvas.drawLine(plusX - 2.1f * d, plusY, plusX + 2.1f * d, plusY, paint)
+                    canvas.drawLine(plusX, plusY - 2.1f * d, plusX, plusY + 2.1f * d, paint)
                 }
                 RailItemView.KIND_PROFILE -> {
                     canvas.drawCircle(cx, cy - 3.4f * d, 3.0f * d, paint)
