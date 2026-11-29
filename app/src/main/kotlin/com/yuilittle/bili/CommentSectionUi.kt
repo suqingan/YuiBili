@@ -1038,6 +1038,9 @@ internal object CommentSectionUi {
             window?.setBackgroundDrawable(ColorDrawable(0x00000000))
             window?.setWindowAnimations(0)
             window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // 关键：Dialog 默认是「触摸模态」的，即使窗口只占半屏，也会吞掉整屏的触摸事件。
+            // 加上 NOT_TOUCH_MODAL 后，窗口之外的触摸会穿透到下层播放页，视频才真正可控。
+            window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         }
 
         /** 按当前屏幕与评论区顶部计算窗口区域；平板宽屏走右侧抽屉，不压住左侧画面。 */
