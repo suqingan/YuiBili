@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://github.com/suqingan/YuiBili/releases/download/v1.0.1beta5/ic_logo.png" width="104" height="104" alt="YuiBiliX Logo"/>
+  <img src="https://github.com/suqingan/YuiBili/releases/download/v1.1.0/ic_logo.png" width="104" height="104" alt="YuiBiliX Logo"/>
 </p>
 
 <h1 align="center">YuiBiliX</h1>
