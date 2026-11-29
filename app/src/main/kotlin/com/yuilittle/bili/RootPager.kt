@@ -48,6 +48,14 @@ class RootPager(context: Context) : FrameLayout(context) {
     private var onPageReveal: ((Int) -> Unit)? = null
     private var onPageScroll: ((Float) -> Unit)? = null
 
+    /**
+     * 是否允许用左右滑动切换根页面。
+     *
+     * 首页内部自己带「推荐 / 热门 / 直播 / 分区」标签滑动，两级横向手势会互相抢，
+     * 所以停在首页时把根容器的滑动关掉，交给首页内部的标签容器处理。
+     */
+    var swipeEnabled = true
+
     init {
         clipChildren = true
         clipToPadding = false
@@ -276,6 +284,19 @@ class RootPager(context: Context) : FrameLayout(context) {
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (!swipeEnabled) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL ||
+                event.actionMasked == MotionEvent.ACTION_UP
+            ) {
+                tracking = false
+                dragging = false
+                verticalScrollLocked = false
+                activePointerId = MotionEvent.INVALID_POINTER_ID
+                recycleVelocityTracker()
+            }
+            return false
+        }
         if (childCount < 2) return super.onInterceptTouchEvent(event)
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
@@ -329,6 +350,7 @@ class RootPager(context: Context) : FrameLayout(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!swipeEnabled) return super.onTouchEvent(event)
         if (childCount < 2) return super.onTouchEvent(event)
         obtainVelocityTracker().addMovement(event)
 

@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private var currentTabletDest = TabletRailNav.DEST_HOME
     /** 已经应用到界面上的导航配置签名，用于从设置页返回时检测变化。 */
     private var appliedNavSignature = ""
+    /** 已应用到首页的标签配置签名（推荐 / 热门 / 直播 / 分区 的开关组合）。 */
+    private var appliedHomeTabSignature = ""
     private var refreshOnEntry = true
     private var restoredHomeState: Bundle? = null
     private var resumed = false
@@ -74,6 +76,7 @@ class MainActivity : Activity() {
         restoredHomeState = savedInstanceState?.getBundle(STATE_HOME) ?: savedInstanceState
         navDests = NavPrefs.visibleDestinations(this, tablet = builtAsTablet)
         appliedNavSignature = navSignature()
+        appliedHomeTabSignature = HomeTabPrefs.signature(this)
         val restoredDest = savedInstanceState?.getInt(STATE_CURRENT_DEST, -1) ?: -1
         currentDest = when {
             restoredDest >= 0 && navDests.contains(restoredDest) -> restoredDest
@@ -153,6 +156,7 @@ class MainActivity : Activity() {
         pager.setOnPageSelectedListener { index ->
             val dest = navDests.getOrNull(index) ?: TabletRailNav.DEST_HOME
             currentDest = dest
+            syncHomeSwipeGuard()
             if (!pager.isTransitioning()) updateActivePage()
             bottomNavigation?.setSelectedIndex(index)
         }
@@ -224,6 +228,7 @@ class MainActivity : Activity() {
         }
         navDests.forEach { obtainPage(it) }
         pager.showPage(navDests.indexOf(currentDest).coerceAtLeast(0), animate = false)
+        syncHomeSwipeGuard()
         setContentView(root)
         playPendingThemeTransition(root)
         requestNotificationPermissionIfNeeded()
@@ -294,9 +299,31 @@ class MainActivity : Activity() {
         // 从设置页改完主页方向返回时重新应用
         PlayerSettingsStore.applyHomeOrientation(this)
         resumed = true
+        // 首页标签的显示项变了（设置 → 首页标签）就整页重建，保证滑动页顺序与标签一致
+        val homeTabSignature = HomeTabPrefs.signature(this)
+        if (homeTabSignature != appliedHomeTabSignature) {
+            appliedHomeTabSignature = homeTabSignature
+            recreate()
+            return
+        }
         if (navSignature() != appliedNavSignature) applyNavConfigChange()
         updateActivePage()
         maybeAutoCheckUpdate()
+        ClipboardLinkWatcher.onResume(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Android 10+ 只有获得焦点的应用才能读剪贴板，所以拿到焦点后再检测一次
+        if (hasFocus) ClipboardLinkWatcher.onFocus(this)
+    }
+
+    /** 首页自带「推荐 / 热门 / 直播 / 分区」标签滑动时，关闭根容器的左右滑动，避免手势互相抢。 */
+    private fun syncHomeSwipeGuard() {
+        if (builtAsTablet) return
+        val home = pages[TabletRailNav.DEST_HOME] as? HomeFeedView
+        (pageHost as? RootPager)?.swipeEnabled =
+            currentDest != TabletRailNav.DEST_HOME || home?.canSwipeTabs() == false
     }
 
     private fun navSignature(): String =
@@ -392,7 +419,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setOnClickListener {
                 val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("YuiBili 网盘密码", UpdateChecker.PAN_PASSWORD))
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("YuiBiliX 网盘密码", UpdateChecker.PAN_PASSWORD))
                 Toast.makeText(this@MainActivity, "网盘密码已复制", Toast.LENGTH_SHORT).show()
             }
         }, LinearLayout.LayoutParams(
@@ -420,6 +447,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         resumed = false
         updateActivePage()
+        ClipboardLinkWatcher.onPause(this)
         super.onPause()
     }
 
@@ -664,6 +692,7 @@ class MainActivity : Activity() {
         currentDest = dest
         bottomNavigation?.setSelectedIndex(index)
         (pageHost as? RootPager)?.showPage(index, animate = !reducedMotion)
+        syncHomeSwipeGuard()
         if ((pageHost as? RootPager)?.isTransitioning() != true) {
             updateActivePage()
         }

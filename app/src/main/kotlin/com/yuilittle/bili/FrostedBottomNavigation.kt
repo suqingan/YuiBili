@@ -238,6 +238,7 @@ class FrostedBottomNavigation @JvmOverloads constructor(
             TabletRailNav.DEST_WATCH_LATER -> drawWatchLaterIcon(canvas, x, y, active)
             TabletRailNav.DEST_SEARCH -> drawSearchIcon(canvas, x, y)
             TabletRailNav.DEST_MESSAGE -> drawMessageIcon(canvas, x, y)
+            TabletRailNav.DEST_CATEGORY -> drawCategoryIcon(canvas, x, y)
             else -> drawProfileIcon(canvas, x, y)
         }
     }
@@ -302,6 +303,24 @@ class FrostedBottomNavigation @JvmOverloads constructor(
         canvas.drawPath(path, iconPaint)
         // 居中门洞/播放小横竖感提升辨识度
         canvas.drawLine(x, floor - dp(3.6f), x, floor, iconPaint)
+    }
+
+    /** 分区：2×2 圆角方块网格，与侧边栏图标保持一致。 */
+    private fun drawCategoryIcon(canvas: Canvas, x: Float, y: Float) {
+        val side = dp(4.6f)
+        val gap = dp(1.8f)
+        val radius = dp(1.2f)
+        val left = x - side - gap / 2f
+        val top = y - side - gap / 2f
+        val rect = RectF()
+        fun cell(cellX: Float, cellY: Float) {
+            rect.set(cellX, cellY, cellX + side, cellY + side)
+            canvas.drawRoundRect(rect, radius, radius, iconPaint)
+        }
+        cell(left, top)
+        cell(left + side + gap, top)
+        cell(left, top + side + gap)
+        cell(left + side + gap, top + side + gap)
     }
 
     private fun drawProfileIcon(canvas: Canvas, x: Float, y: Float) {

@@ -58,6 +58,7 @@ internal object PlayerSettingsStore {
     private const val KEY_AUTO_PLAY_NEXT = "auto_play_next_video"
     private const val KEY_AUTO_PLAY_NEXT_DELAY = "auto_play_next_delay_seconds"
     private const val KEY_AUTO_PLAY_ON_SWITCH = "auto_play_on_video_switch"
+    private const val KEY_CLIPBOARD_LINK = "clipboard_link_prompt"
 
     /** 自动连播可选等待秒数。 */
     val AUTO_PLAY_NEXT_DELAY_OPTIONS: List<Int> = listOf(1, 2, 3, 4, 5)
@@ -184,6 +185,14 @@ internal object PlayerSettingsStore {
 
     fun setAutoPlayOnSwitch(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_PLAY_ON_SWITCH, enabled).apply()
+    }
+
+    /** 是否识别剪贴板里的视频链接 / BV 号，并在回到应用时弹窗询问跳转。默认开启。 */
+    fun clipboardLinkPrompt(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CLIPBOARD_LINK, true)
+
+    fun setClipboardLinkPrompt(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CLIPBOARD_LINK, enabled).apply()
     }
 
     /**

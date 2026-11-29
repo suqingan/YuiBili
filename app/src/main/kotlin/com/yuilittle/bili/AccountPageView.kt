@@ -266,12 +266,12 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         heroCard.addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_logo_round)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "YuiBili"
+            contentDescription = "YuiBiliX"
             Ds.clipRounded(this, Ds.Radius.card)
         }, LayoutParams(dp(56), dp(56)))
 
         heroCard.addView(TextView(context).apply {
-            text = "YuiBili"
+            text = "YuiBiliX"
             textSize = 22f
             typeface = Ds.display(bold = true)
             letterSpacing = -0.02f
@@ -500,12 +500,26 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
         }
-        statRow.addView(buildStat("关注", cardFollowing), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        statRow.addView(
+            buildStat("关注", cardFollowing) {
+                (context as? Activity)?.let {
+                    RelationListActivity.open(it, RelationListActivity.TAB_FOLLOWING)
+                }
+            },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        )
         statRow.addView(
             View(context).apply { setBackgroundColor(Ds.colors.lineSoft) },
             LayoutParams(Ds.hairline(context), dp(24))
         )
-        statRow.addView(buildStat("粉丝", cardFollower), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        statRow.addView(
+            buildStat("粉丝", cardFollower) {
+                (context as? Activity)?.let {
+                    RelationListActivity.open(it, RelationListActivity.TAB_FOLLOWER)
+                }
+            },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        )
         statRow.addView(
             View(context).apply { setBackgroundColor(Ds.colors.lineSoft) },
             LayoutParams(Ds.hairline(context), dp(24))
@@ -1142,7 +1156,11 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         includeFontPadding = false
     }
 
-    private fun buildStat(label: String, valueView: TextView): LinearLayout =
+    private fun buildStat(
+        label: String,
+        valueView: TextView,
+        onClick: (() -> Unit)? = null
+    ): LinearLayout =
         LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER
@@ -1162,6 +1180,13 @@ class AccountPageView(context: Context) : LinearLayout(context) {
                 includeFontPadding = false
                 setPadding(0, dp(4), 0, 0)
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            if (onClick != null) {
+                isClickable = true
+                isFocusable = true
+                contentDescription = label
+                Ds.bindPressFeedback(this, 0.96f)
+                setOnClickListener { onClick() }
+            }
         }
 
     private fun formatCount(count: Int): String = when {

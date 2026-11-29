@@ -35,7 +35,8 @@ internal class TabletRailNav(
         const val DEST_MESSAGE = 6
         const val DEST_PROFILE = 7
         const val DEST_WATCH_LATER = 8
-        const val DEST_COUNT = 9
+        const val DEST_CATEGORY = 9
+        const val DEST_COUNT = 10
     }
 
     private var selectedDest = DEST_HOME
@@ -131,6 +132,7 @@ internal class TabletRailNav(
             const val KIND_DYNAMIC = 6
             const val KIND_MESSAGE = 7
             const val KIND_WATCH_LATER = 8
+            const val KIND_CATEGORY = 9
         }
 
         private val iconView: RailIconCanvas
@@ -285,6 +287,23 @@ internal class TabletRailNav(
                     val plusY = cy + 5.4f * d
                     canvas.drawLine(plusX - 2.1f * d, plusY, plusX + 2.1f * d, plusY, paint)
                     canvas.drawLine(plusX, plusY - 2.1f * d, plusX, plusY + 2.1f * d, paint)
+                }
+                RailItemView.KIND_CATEGORY -> {
+                    // 2×2 圆角方块网格：呼应「分区」页的磁贴布局
+                    val side = 4.4f * d
+                    val gap = 1.7f * d
+                    val radius = 1.1f * d
+                    val left = cx - side - gap / 2f
+                    val top = cy - side - gap / 2f
+                    val rect = RectF()
+                    fun cell(x: Float, y: Float) {
+                        rect.set(x, y, x + side, y + side)
+                        canvas.drawRoundRect(rect, radius, radius, paint)
+                    }
+                    cell(left, top)
+                    cell(left + side + gap, top)
+                    cell(left, top + side + gap)
+                    cell(left + side + gap, top + side + gap)
                 }
                 RailItemView.KIND_PROFILE -> {
                     canvas.drawCircle(cx, cy - 3.4f * d, 3.0f * d, paint)

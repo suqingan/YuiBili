@@ -12,3 +12,6 @@ aapt2-launcher
 gradlew-local.bat
 gradlew-local.ps1
 java-test.txt
+.workbuddy/
+*.apk
+*.log

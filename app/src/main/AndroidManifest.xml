@@ -35,6 +35,15 @@
             android:name=".SpaceActivity"
             android:exported="false" />
         <activity
+            android:name=".RelationListActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CategoryFeedActivity"
+            android:exported="false" />
+        <activity
+            android:name=".PgcListActivity"
+            android:exported="false" />
+        <activity
             android:name=".SpaceDynamicDetailActivity"
             android:exported="false" />
         <activity

@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="https://github.com/suqingan/YuiBili/releases/download/v1.0.1beta5/ic_logo.png" width="104" height="104" alt="YuiBili Logo"/>
+  <img src="https://github.com/suqingan/YuiBili/releases/download/v1.0.1beta5/ic_logo.png" width="104" height="104" alt="YuiBiliX Logo"/>
 </p>
 
-<h1 align="center">YuiBili</h1>
+<h1 align="center">YuiBiliX</h1>
 
 <p align="center">
   <b>一款干净、轻快、适配手机与平板的第三方哔哩哔哩 Android 客户端</b>
 </p>
 
 <p align="center">
-  <img alt="版本" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.0.1beta9-ff8fb1?style=flat-square"/>
+  <img alt="版本" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.1.0-ff8fb1?style=flat-square"/>
   <img alt="架构" src="https://img.shields.io/badge/ABI-arm64--v8a-4c9aff?style=flat-square"/>
   <img alt="系统" src="https://img.shields.io/badge/Android-6.0%2B-6cc24a?style=flat-square"/>
 </p>
@@ -18,11 +18,15 @@
   <b>本仓库为二次修改（改版）版本，由改版作者 suqingan 维护与发布</b>
 </p>
 
+<p align="center">
+  <sub>1.1.0 起正式启用新名称 <b>YuiBiliX</b>（原 YuiBili）；包名与签名不变，旧版本可直接覆盖升级，登录状态与本地设置全部保留。</sub>
+</p>
+
 ---
 
 ## 作者与项目来源
 
-- **改版作者**：[suqingan](https://github.com/suqingan)（本仓库维护者，beta1–beta9 的改版开发者）
+- **改版作者**：[suqingan](https://github.com/suqingan)（本仓库维护者，beta1–beta13 的改版开发者，1.1.0 起命名为 YuiBiliX）
 - **原作者**：[xiaoyuili](https://github.com/xiaoyuili)
 - **上游项目**：[Yui-Little/YuiBili](https://github.com/Yui-Little/YuiBili) → [xiaoyuili/YuiBili](https://github.com/xiaoyuili/YuiBili)
 
@@ -33,6 +37,32 @@
 ---
 
 ## 改版更新日志
+
+### v1.1.0（YuiBiliX 正式版）
+自 beta9 以来的全部改动，累积成为第一个正式版本。
+
+**更名**
+- 「YuiBili」正式更名为 **YuiBiliX**，桌面名称、关于页、登录页、赞赏页同步更新
+- 包名 `com.yuilittle.bili` 与签名保持不变，可覆盖安装升级，无需重新登录，本地设置与下载记录不丢失
+
+**我的**
+- 「关注」与「粉丝」列表可点击进入，支持滚动分页加载
+- 点击任意用户头像可直接跳转到其个人空间
+
+**分区**
+- 分区精简为番剧、国创、纪录片、电影、电视剧、综艺六个 PGC 分区，其余三十余个分区与冗余图标一并移除（安装包同步缩小）
+- 分区并入首页，成为「推荐 / 热门 / 直播 / 分区」四个标签之一，左右滑动即可切换，指示器跟随手指
+- 分区页改为渐变卡片式布局：手机 2×3、平板 3×2，卡片含图标、名称、简介与箭头，点击直达片单
+- 片单页改为紧凑网格：一行六个（宽屏平板八个、极窄屏四个），并支持按热度 / 播放 / 评分 / 更新时间排序
+- 删除侧栏与底栏的「分区」入口，不再占用导航项
+
+**首页与设置**
+- 设置 → 首页标签：可自由开关 推荐 / 热门 / 直播 / 分区，至少保留一个
+- 首页标签变化后返回自动重建，标签顺序固定
+
+**剪贴板识别**
+- 修复复制 B 站链接或 BV 号后应用毫无反应的问题：Android 10 起只有获得窗口焦点的应用才能读取剪贴板，原实现只在回到前台时读一次，常常读到空值
+- 改为「回到前台 + 窗口获得焦点（120ms / 600ms 各补读一次）+ 前台剪贴板变化监听」三路触发，短链支持多级跳转跟随，识别后弹窗询问是否跳转
 
 ### v1.0.1beta1
 - 新增屏幕方向设置、默认画质选择
@@ -90,7 +120,7 @@
 
 ## 软件简介
 
-YuiBili 追求简单、安静、顺手的看视频体验：没有广告、没有多余的推荐干扰和繁杂弹窗，专注把刷视频、看番剧、看评论、逛 UP 主主页、听音频和离线缓存这些常用事做好。
+YuiBiliX 追求简单、安静、顺手的看视频体验：没有广告、没有多余的推荐干扰和繁杂弹窗，专注把刷视频、看番剧、看评论、逛 UP 主主页、听音频和离线缓存这些常用事做好。
 
 同时支持**手机端**与**平板端**两套独立布局，可在「我的 → 外观 → 外观适配」里随时切换。
 
@@ -133,7 +163,7 @@ YuiBili 追求简单、安静、顺手的看视频体验：没有广告、没有
 
 ## 下载与安装
 
-前往本仓库右侧的 **[Releases](../../releases)** 页面，下载最新版 `arm64-v8a` 安装包（适用于绝大多数近几年的 Android 手机与平板），直接安装即可。
+前往本仓库右侧的 **[Releases](../../releases)** 页面，下载最新版 `YuiBiliX-1.1.0.apk`（`arm64-v8a`）（适用于绝大多数近几年的 Android 手机与平板），直接安装即可。
 
 > 如需在手机或平板上开启平板布局：打开软件进入「我的 → 外观 → 外观适配 → 平板端」。
 

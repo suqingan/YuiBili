@@ -38,7 +38,7 @@ object NavPrefs {
         else -> false
     }
 
-    /** 手机可选项目的默认状态：维持原来的「首页 / 动态 / 我的」三项底栏。 */
+    /** 手机可选项目的默认状态：保留原来的「首页 / 动态 / 我的」。 */
     private fun phoneDefault(dest: Int): Boolean = dest == TabletRailNav.DEST_DYNAMIC
 
     fun isRequired(dest: Int, tablet: Boolean): Boolean =

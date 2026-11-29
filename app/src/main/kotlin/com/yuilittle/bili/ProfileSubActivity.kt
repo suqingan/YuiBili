@@ -1985,7 +1985,7 @@ class ProfileSubActivity : Activity() {
                 setTextColor(COLOR_INK)
             })
             leftCol.addView(TextView(this).apply {
-                text = "YuiBili 由个人独立维护，无广告、无商业化。\n您的支持将用于持续优化体验与功能迭代。"
+                text = "YuiBiliX 由个人独立维护，无广告、无商业化。\n您的支持将用于持续优化体验与功能迭代。"
                 textSize = 13.5f
                 typeface = Ds.body()
                 setTextColor(COLOR_MUTED)
@@ -2031,7 +2031,7 @@ class ProfileSubActivity : Activity() {
             setTextColor(COLOR_INK)
         })
         card.addView(TextView(this).apply {
-            text = "YuiBili 由个人独立维护，无广告、无商业化。\n您的支持将用于持续优化体验与功能迭代。"
+            text = "YuiBiliX 由个人独立维护，无广告、无商业化。\n您的支持将用于持续优化体验与功能迭代。"
             textSize = 12f
             typeface = Ds.body()
             setTextColor(COLOR_MUTED)
@@ -2146,11 +2146,11 @@ class ProfileSubActivity : Activity() {
         hero.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_logo_round)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "YuiBili"
+            contentDescription = "YuiBiliX"
             Ds.clipRounded(this, Ds.Radius.card)
         }, LinearLayout.LayoutParams(dp(72), dp(72)))
         hero.addView(TextView(this).apply {
-            text = "YuiBili"
+            text = "YuiBiliX"
             textSize = 22f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
@@ -2180,7 +2180,7 @@ class ProfileSubActivity : Activity() {
             Ds.bindPressFeedback(this, 0.95f)
             setOnClickListener {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("YuiBili Version", "YuiBili $fullVersion"))
+                cm.setPrimaryClip(ClipData.newPlainText("YuiBiliX Version", "YuiBiliX $fullVersion"))
                 Toast.makeText(this@ProfileSubActivity, "已复制版本信息", Toast.LENGTH_SHORT).show()
             }
         }, LinearLayout.LayoutParams(
@@ -2243,7 +2243,7 @@ class ProfileSubActivity : Activity() {
 
         infoRow("版本", fullVersion, clickable = true) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("YuiBili Version", "YuiBili $fullVersion"))
+            cm.setPrimaryClip(ClipData.newPlainText("YuiBiliX Version", "YuiBiliX $fullVersion"))
             Toast.makeText(this, "已复制版本信息", Toast.LENGTH_SHORT).show()
         }
         infoDivider()
@@ -2544,6 +2544,7 @@ class ProfileSubActivity : Activity() {
         val autoPlayNext = PlayerSettingsStore.autoPlayNextVideo(this)
         val autoPlayNextDelay = PlayerSettingsStore.autoPlayNextDelaySeconds(this)
         val autoPlayOnSwitch = PlayerSettingsStore.autoPlayOnSwitch(this)
+        val clipboardLink = PlayerSettingsStore.clipboardLinkPrompt(this)
 
         val orientationCard = newCard()
         choiceRow(
@@ -2674,9 +2675,56 @@ class ProfileSubActivity : Activity() {
             PlayerSettingsStore.setLandscapeAutoFullscreen(this, next)
             Toast.makeText(this, if (next) "已开启横屏自动全屏" else "已关闭横屏自动全屏", Toast.LENGTH_SHORT).show()
         }
+        cardDivider(globalCard)
+        switchRow(
+            globalCard,
+            "识别剪贴板视频链接",
+            clipboardLink,
+            "复制 BV 号 / av 号 / 视频链接后回到应用，弹窗询问是否打开"
+        ) { next ->
+            PlayerSettingsStore.setClipboardLinkPrompt(this, next)
+            Toast.makeText(
+                this,
+                if (next) "已开启剪贴板识别" else "已关闭剪贴板识别",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         listBox.addView(sectionHeader("主页与全局", 18))
         listBox.addView(globalCard)
         listBox.addView(hint("主页方向设置退出设置后生效；自动全屏仅对播放页横屏进入时生效。"))
+        listBox.addView(hint("剪贴板识别只在应用回到前台时读取一次；同一条内容只询问一次。"))
+
+        // ── 首页顶部标签：推荐 / 热门 / 直播 / 分区 自由开关 ──
+        val homeTabCard = newCard()
+        HomeTabPrefs.ALL.forEachIndexed { index, tab ->
+            if (index > 0) cardDivider(homeTabCard)
+            switchRow(
+                homeTabCard,
+                HomeTabPrefs.label(tab),
+                HomeTabPrefs.isEnabled(this, tab),
+                HomeTabPrefs.summary(tab)
+            ) { next ->
+                if (HomeTabPrefs.setEnabled(this, tab, next)) {
+                    Toast.makeText(
+                        this,
+                        if (next) "已在首页显示「${HomeTabPrefs.label(tab)}」"
+                        else "已隐藏「${HomeTabPrefs.label(tab)}」",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(this, "至少保留一个首页标签", Toast.LENGTH_SHORT).show()
+                    renderSettings()
+                }
+            }
+        }
+        listBox.addView(sectionHeader("首页标签", 18))
+        listBox.addView(homeTabCard)
+        listBox.addView(
+            hint(
+                "首页顶部按「推荐 → 热门 → 直播 → 分区」的顺序显示，可左右滑动切换标签。" +
+                    "「分区」集合了番剧、国创、纪录片、电影、电视剧、综艺六大片库。"
+            )
+        )
 
         // ── 导航栏显示项：必选项固定，可选项自由开关 ──
         val tabletMode = LayoutMode.isTablet
@@ -2719,7 +2767,8 @@ class ProfileSubActivity : Activity() {
 
         animateRowIn(orientationCard, 0)
         animateRowIn(globalCard, 1)
-        animateRowIn(navCard, 2)
+        animateRowIn(homeTabCard, 2)
+        animateRowIn(navCard, 3)
     }
 
     /** 用系统浏览器打开外部链接。 */

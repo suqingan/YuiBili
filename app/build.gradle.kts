@@ -11,9 +11,9 @@ android {
         applicationId = "com.yuilittle.bili"
         minSdk = 23
         targetSdk = 34
-        versionCode = 10109
-        versionName = "1.0.1beta9"
-        manifestPlaceholders["appLabel"] = "YuiBili"
+        versionCode = 11000
+        versionName = "1.1.0"
+        manifestPlaceholders["appLabel"] = "YuiBiliX"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -34,7 +34,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            manifestPlaceholders["appLabel"] = "YuiBili Debug"
+            manifestPlaceholders["appLabel"] = "YuiBiliX Debug"
             // 开发期跳过 PNG 压缩，减少资源处理耗时（不影响安装与运行）
             isCrunchPngs = false
         }

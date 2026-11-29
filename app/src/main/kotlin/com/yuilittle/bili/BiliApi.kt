@@ -167,6 +167,20 @@ data class PgcMedia(
 )
 
 /**
+ * 番剧 / 影视分区列表条目（pgc/season/index/result 的 list）。
+ *
+ * 与搜索里的 [PgcMedia] 分开：这里只关心分区页要展示的封面、进度与角标。
+ */
+data class PgcSeason(
+    val seasonId: Long,
+    val title: String,
+    val cover: String,
+    val indexShow: String = "",
+    val badge: String = "",
+    val score: String = ""
+)
+
+/**
  * 直播搜索结果条目（search_type=live 的 result.live_room）。
  * cover 是直播画面关键帧，face 是主播头像，online 是当前人气。
  */
@@ -302,6 +316,16 @@ internal class BiliRequest {
         hook?.invoke()
     }
 }
+
+/** 关注 / 粉丝列表里的单个用户。 */
+data class RelationUser(
+    val mid: Long = 0L,
+    val name: String = "",
+    val face: String = "",
+    val sign: String = "",
+    val follower: Long = 0L,
+    val verifiedLabel: String = ""
+)
 
 object BiliApi {
     private const val PAGE_SIZE = FeedPagingPolicy.PAGE_SIZE
@@ -1852,6 +1876,167 @@ object BiliApi {
                 mainHandler.post { callback(videos, null) }
             } catch (error: Exception) {
                 mainHandler.post { callback(emptyList(), readableError(error)) }
+            }
+        }
+    }
+
+    /**
+     * 关注 / 粉丝列表（需登录，只能查看自己的关系链）。
+     *
+     * @param followers true = 粉丝列表（x/relation/followers），false = 关注列表（x/relation/followings）
+     * @param callback (用户列表, 是否还有下一页, 错误信息)
+     */
+    fun fetchRelationUsers(
+        mid: Long,
+        followers: Boolean,
+        page: Int,
+        callback: (List<RelationUser>?, Boolean, String?) -> Unit
+    ) {
+        if (mid <= 0L) {
+            callback(null, false, "未获取到账号信息")
+            return
+        }
+        if (!BiliSessionStore.isLoggedIn()) {
+            callback(null, false, "登录后可查看关注与粉丝")
+            return
+        }
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(null, false, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val pageSize = 20
+                val url = if (followers) {
+                    "https://api.bilibili.com/x/relation/followers?vmid=$mid&pn=$page&ps=$pageSize&order=desc"
+                } else {
+                    "https://api.bilibili.com/x/relation/followings?vmid=$mid&pn=$page&ps=$pageSize&order=desc&order_type=attention"
+                }
+                val root = getJson(url, mapOf("Cookie" to BiliPlayUrl.cookieHeader()))
+                ensureSuccess(root)
+                val data = root.optJSONObject("data")
+                val list = data?.optJSONArray("list") ?: JSONArray()
+                val users = ArrayList<RelationUser>(list.length())
+                for (index in 0 until list.length()) {
+                    val item = list.optJSONObject(index) ?: continue
+                    val uid = item.optLong("mid", 0L)
+                    if (uid <= 0L) continue
+                    users += RelationUser(
+                        mid = uid,
+                        name = cleanHtml(item.optString("uname")).ifBlank { "未知用户" },
+                        face = normalizeUrl(item.optString("face")),
+                        sign = cleanHtml(item.optString("sign")),
+                        follower = item.optLong("fans", 0L),
+                        verifiedLabel = item.optJSONObject("official_verify")
+                            ?.optString("desc").orEmpty()
+                    )
+                }
+                val total = data?.optLong("total", -1L) ?: -1L
+                val hasMore = if (total >= 0L) {
+                    page * pageSize < total
+                } else {
+                    users.size >= pageSize
+                }
+                mainHandler.post { callback(users, hasMore, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(null, false, readableError(error)) }
+            }
+        }
+    }
+
+    /** 分区视频列表（x/web-interface/newlist，按 rid 拉取该分区最新稿件）。 */
+    fun fetchRegionVideos(rid: Int, page: Int, callback: (List<VideoItem>?, String?) -> Unit) {
+        if (rid <= 0) {
+            callback(null, "分区不可用")
+            return
+        }
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(null, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val root = getJson(
+                    "https://api.bilibili.com/x/web-interface/newlist?rid=$rid&pn=$page&ps=20&type=0"
+                )
+                ensureSuccess(root)
+                val archives = root.optJSONObject("data")?.optJSONArray("archives") ?: JSONArray()
+                val videos = ArrayList<VideoItem>(archives.length())
+                for (index in 0 until archives.length()) {
+                    val item = archives.optJSONObject(index) ?: continue
+                    if (item.optString("bvid").isBlank()) continue
+                    videos += videoFromJson(item)
+                }
+                mainHandler.post { callback(videos, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(null, readableError(error)) }
+            }
+        }
+    }
+
+    /** 排行榜（x/web-interface/ranking/v2），rid=0 为全站。 */
+    fun fetchRanking(rid: Int = 0, callback: (List<VideoItem>?, String?) -> Unit) {
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(null, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val root = getJson(
+                    "https://api.bilibili.com/x/web-interface/ranking/v2?rid=$rid&type=all"
+                )
+                ensureSuccess(root)
+                val list = root.optJSONObject("data")?.optJSONArray("list") ?: JSONArray()
+                val videos = ArrayList<VideoItem>(list.length())
+                for (index in 0 until list.length()) {
+                    val item = list.optJSONObject(index) ?: continue
+                    if (item.optString("bvid").isBlank()) continue
+                    videos += videoFromJson(item)
+                }
+                mainHandler.post { callback(videos, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(null, readableError(error)) }
+            }
+        }
+    }
+
+    /**
+     * 番剧 / 影视分区列表（pgc/season/index/result）。
+     *
+     * [seasonType]：1 番剧、2 电影、3 纪录片、4 国创、5 电视剧、7 综艺。
+     * 排序固定 order=3（按追番/追剧人数），和官方分区页的默认排序一致。
+     */
+    fun fetchPgcSeasons(
+        seasonType: Int,
+        page: Int,
+        order: Int = 3,
+        callback: (List<PgcSeason>?, Boolean, String?) -> Unit
+    ) {
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(null, false, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                // order：0 综合热度 / 1 更新时间 / 2 播放数 / 3 追番数 / 4 评分 / 5 开播 / 6 上映
+                val url = "https://api.bilibili.com/pgc/season/index/result" +
+                    "?st=$seasonType&order=$order&page=${page.coerceAtLeast(1)}&pagesize=20" +
+                    "&season_type=$seasonType&type=1"
+                val root = getJson(url)
+                ensureSuccess(root)
+                val data = root.optJSONObject("data")
+                val list = data?.optJSONArray("list") ?: JSONArray()
+                val seasons = ArrayList<PgcSeason>(list.length())
+                for (index in 0 until list.length()) {
+                    val item = list.optJSONObject(index) ?: continue
+                    val seasonId = item.optLong("season_id", 0L)
+                    val title = item.optString("title").ifBlank { "未命名" }
+                    if (seasonId <= 0L) continue
+                    seasons += PgcSeason(
+                        seasonId = seasonId,
+                        title = title,
+                        cover = item.optString("cover"),
+                        indexShow = item.optString("index_show"),
+                        badge = item.optString("badge"),
+                        score = item.optString("score")
+                    )
+                }
+                val hasNext = data?.optInt("has_next", 0) == 1
+                mainHandler.post { callback(seasons, hasNext, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(null, false, readableError(error)) }
             }
         }
     }

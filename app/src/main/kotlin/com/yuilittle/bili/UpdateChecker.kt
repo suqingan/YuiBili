@@ -79,7 +79,7 @@ internal object UpdateChecker {
                 val request = Request.Builder()
                     .url(API)
                     .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "YuiBili-Android")
+                    .header("User-Agent", "YuiBiliX-Android")
                     .build()
                 BiliHttp.client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {

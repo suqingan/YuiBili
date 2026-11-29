@@ -29,25 +29,34 @@ import java.util.Locale
 import java.util.TimeZone
 
 class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bundle?) : LinearLayout(context) {
-    private val tabs = arrayOfNulls<TextView>(3)
-    private val panels = arrayOfNulls<FeedPanel>(2)
+    /** 用户启用的首页标签（推荐 / 热门 / 直播 / 分区），顺序固定。 */
+    private val tabIds: List<Int> = HomeTabPrefs.enabledTabs(context)
+    private val tabs = arrayOfNulls<TextView>(tabIds.size)
+    /** 视频 Feed 面板按标签常量索引（只占推荐 / 热门两个槽位）。 */
+    private val panels = arrayOfNulls<FeedPanel>(HomeTabPrefs.ALL.size)
     /** 直播 tab 独立面板：数据结构与视频 Feed 不同，不共用 FeedPanel。 */
     private var livePanel: LiveFeedPanel? = null
+    /** 分区 tab：六大影视分区入口。 */
+    private var zonePanel: HomeZonePanel? = null
     private lateinit var headerRow: View
     private lateinit var tabIndicator: View
-    private var selectedTab = restoredState?.getInt(STATE_SELECTED_TAB, TAB_RECOMMEND)
-        ?.coerceIn(TAB_RECOMMEND, TAB_LIVE) ?: TAB_RECOMMEND
+    private var selectedTab = restoredState?.getInt(STATE_SELECTED_TAB, tabIds.firstOrNull() ?: TAB_RECOMMEND)
+        ?.takeIf { tabIds.contains(it) } ?: tabIds.firstOrNull() ?: TAB_RECOMMEND
     private var active = false
     private var headerCollapsed = false
-    private val warmOtherTab = Runnable {
+    /** 首页内部标签支持左右滑动；切换标签后预热其它视频流，避免切过去空白。 */
+    private val warmOtherTabs = Runnable {
         if (!active) return@Runnable
-        if (selectedTab == TAB_LIVE) livePanel?.prepareVisible()
-        else panels[1 - selectedTab]?.warmTabInBackground()
+        tabIds.forEach { tab ->
+            if (tab != selectedTab && (tab == TAB_RECOMMEND || tab == TAB_POPULAR)) {
+                panels[tab]?.warmTabInBackground()
+            }
+        }
     }
     private var entrancePlayed = false
 
     private val isTabletLayout = LayoutMode.isTablet
-    private var tabletFeedPager: RootPager? = null
+    private var feedPager: RootPager? = null
     private var tabletTopButton: ScrollToTopButton? = null
     private val feedAvailableWidthPx: Int
         get() = if (isTabletLayout) {
@@ -84,71 +93,61 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
         }
 
         val host = FrameLayout(context)
+        // 手机与平板统一走同一个左右滑动容器：推荐 ↔ 热门 ↔ 直播 ↔ 分区 均可用手势切换。
+        val pager = RootPager(context).apply {
+            setOnPageSelectedListener { idx ->
+                val tab = tabIds.getOrNull(idx) ?: return@setOnPageSelectedListener
+                if (selectedTab != tab) selectTab(tab, fromPager = true) else syncTopButton()
+            }
+            setOnPageScrollListener { progress ->
+                syncTabIndicatorProgress(progress)
+            }
+        }
+        feedPager = pager
+        tabIds.forEach { tab ->
+            val page: View = when (tab) {
+                TAB_LIVE -> LiveFeedPanel(context).also { livePanel = it }
+                TAB_ZONE -> HomeZonePanel(context).also { zonePanel = it }
+                else -> FeedPanel(context, tab, refreshOnEntry).also { panel ->
+                    panels[tab] = panel
+                    restoredState?.let { panel.restoreAnchor(it, tab) }
+                }
+            }
+            pager.addPage(page)
+        }
+        pager.showPage(tabIds.indexOf(selectedTab).coerceAtLeast(0), animate = false)
+        host.addView(pager, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
         if (isTabletLayout) {
-            // 平板首页：左右手势平滑切换「推荐 ↔ 热门」（不再误切到「我的」），并在右下角常驻优雅的悬浮回顶按钮
-            val pager = RootPager(context).apply {
-                setOnPageSelectedListener { idx ->
-                    if (selectedTab != idx) selectTab(idx, fromPager = true)
-                    syncTabletTopButton()
-                }
-                setOnPageScrollListener { progress ->
-                    syncTabletTabIndicatorProgress(progress)
-                }
-            }
-            tabletFeedPager = pager
-            for (tab in 0..1) {
-                val panel = FeedPanel(context, tab, refreshOnEntry).apply {
-                    restoredState?.let { restoreAnchor(it, tab) }
-                }
-                panels[tab] = panel
-                pager.addPage(panel)
-            }
-            livePanel = LiveFeedPanel(context).also { pager.addPage(it) }
-            pager.showPage(selectedTab, animate = false)
-            host.addView(pager, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            ))
+            // 平板右下角常驻优雅的悬浮回顶按钮
             val topBtn = ScrollToTopButton(context) { scrollToTop() }
             tabletTopButton = topBtn
             host.addView(topBtn, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).apply {
                 rightMargin = dp(12)
                 bottomMargin = dp(20)
             })
-        } else {
-            for (tab in 0..1) {
-                val panel = FeedPanel(context, tab, refreshOnEntry).apply {
-                    visibility = if (tab == selectedTab) View.VISIBLE else View.GONE
-                    restoredState?.let { restoreAnchor(it, tab) }
-                }
-                panels[tab] = panel
-                host.addView(panel, FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                ))
-            }
-            livePanel = LiveFeedPanel(context).apply {
-                visibility = if (selectedTab == TAB_LIVE) View.VISIBLE else View.GONE
-            }
-            host.addView(livePanel, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            ))
         }
         addView(host, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         selectTab(selectedTab)
         post {
             if (entrancePlayed) return@post
             entrancePlayed = true
+            zonePanel?.prepareVisible()
             if (MotionTokens.isReduced(context)) return@post
             DsSpring.enter(headerRow, 0, liftPx = 8f)
         }
     }
 
-    private fun syncTabletTabIndicatorProgress(progress: Float) {
-        val p = progress.coerceIn(0f, TAB_LIVE.toFloat())
-        val lower = kotlin.math.floor(p).toInt().coerceIn(TAB_RECOMMEND, TAB_LIVE)
-        val upper = (lower + 1).coerceAtMost(TAB_LIVE)
+    /** 首页内部标签是否可以滑动（只有一个标签时交给外层根容器）。 */
+    fun canSwipeTabs(): Boolean = tabIds.size > 1
+
+    private fun syncTabIndicatorProgress(progress: Float) {
+        val lastIndex = (tabIds.size - 1).coerceAtLeast(0)
+        val p = progress.coerceIn(0f, lastIndex.toFloat())
+        val lower = kotlin.math.floor(p).toInt().coerceIn(0, lastIndex)
+        val upper = (lower + 1).coerceAtMost(lastIndex)
         val fraction = if (upper == lower) 0f else p - lower
         val x0 = tabCenterX(lower) ?: return
         val x1 = tabCenterX(upper) ?: x0
@@ -158,17 +157,17 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
 
     /** 指定 tab 的胶囊指示器中心 X（相对 tabIndicator 父容器）。 */
     private fun tabCenterX(index: Int): Float? {
-        val tab = tabs[index] ?: return null
+        val tab = tabs.getOrNull(index) ?: return null
         val stripLeft = (tab.parent as? View)?.left ?: 0
         return (stripLeft + tab.left + (tab.width - tabIndicator.width) / 2f).coerceAtLeast(0f)
     }
 
-    private fun syncTabletTopButton() {
+    private fun syncTopButton() {
         val btn = tabletTopButton ?: return
-        val firstVisible = if (selectedTab == TAB_LIVE) {
-            livePanel?.firstVisibleRowPosition() ?: 0
-        } else {
-            panels[selectedTab]?.firstVisibleRowPosition() ?: return
+        val firstVisible = when (selectedTab) {
+            TAB_LIVE -> livePanel?.firstVisibleRowPosition() ?: 0
+            TAB_ZONE -> 0
+            else -> panels[selectedTab]?.firstVisibleRowPosition() ?: return
         }
         btn.setShown(nextScrollTopVisible(btn.visibility == View.VISIBLE, firstVisible, showAt = 4, hideAt = 1))
     }
@@ -240,23 +239,27 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(Ds.Space.xs), 0, dp(Ds.Space.xs), 0)
         }
+        // 标签越多每个越窄，保证 4 个标签在窄屏也能完整显示
+        val tabWidthDp = if (tabIds.size >= 4) 62 else 74
+        val tabGapDp = if (tabIds.size >= 4) 4 else Ds.Space.sm
         tabIndicator = PillIndicatorView(context).apply {
             fillColor = Ds.colors.accentSoft
         }
-        addView(tabIndicator, FrameLayout.LayoutParams(dp(74), dp(30), Gravity.CENTER_VERTICAL or Gravity.START))
-        listOf("推荐", "热门", "直播").forEachIndexed { index, label ->
+        addView(tabIndicator, FrameLayout.LayoutParams(dp(tabWidthDp), dp(30), Gravity.CENTER_VERTICAL or Gravity.START))
+        tabIds.forEachIndexed { index, tabId ->
             val tab = TextView(context).apply {
-                text = label
+                text = HomeTabPrefs.label(tabId)
                 textSize = 15f
                 typeface = Ds.body()
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { selectTab(index) }
+                contentDescription = HomeTabPrefs.label(tabId)
+                setOnClickListener { selectTab(tabId) }
             }
             tabs[index] = tab
-            strip.addView(tab, LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.MATCH_PARENT).apply {
-                if (index > 0) leftMargin = dp(Ds.Space.sm)
+            strip.addView(tab, LinearLayout.LayoutParams(dp(tabWidthDp), LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                if (index > 0) leftMargin = dp(tabGapDp)
             })
         }
         addView(strip, FrameLayout.LayoutParams(
@@ -265,7 +268,7 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
             Gravity.CENTER_HORIZONTAL
         ))
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            moveTabIndicator(selectedTab, animate = false)
+            moveTabIndicator(tabIds.indexOf(selectedTab).coerceAtLeast(0), animate = false)
         }
     }
 
@@ -280,24 +283,30 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
         active = value
         if (value) {
             activatePanel(selectedTab)
-            postDelayed(warmOtherTab, 350L)
+            postDelayed(warmOtherTabs, 350L)
         } else {
-            removeCallbacks(warmOtherTab)
+            removeCallbacks(warmOtherTabs)
             videoPanel(selectedTab)?.pauseRequests()
         }
     }
 
     /** 预热与恢复封面加载，避免首页作为相邻页被拖出/切回时出现空白或滞后。 */
     fun prepareVisible() {
-        if (selectedTab == TAB_LIVE) livePanel?.prepareVisible()
-        else panels[selectedTab]?.prepareVisible()
+        when (selectedTab) {
+            TAB_LIVE -> livePanel?.prepareVisible()
+            TAB_ZONE -> zonePanel?.prepareVisible()
+            else -> panels[selectedTab]?.prepareVisible()
+        }
     }
 
     /** 当前选中的首页 Tab 快速平滑回顶；已在顶部时返回 false（静默不响应）。 */
     fun scrollToTop(): Boolean {
         setHeaderCollapsed(false)
-        if (selectedTab == TAB_LIVE) return livePanel?.scrollToTop() == true
-        return panels[selectedTab]?.scrollToTop() == true
+        return when (selectedTab) {
+            TAB_LIVE -> livePanel?.scrollToTop() == true
+            TAB_ZONE -> zonePanel?.scrollToTop() == true
+            else -> panels[selectedTab]?.scrollToTop() == true
+        }
     }
 
     private fun setHeaderCollapsed(collapsed: Boolean) {
@@ -344,7 +353,7 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
     }
 
     private fun selectTab(tab: Int, fromPager: Boolean = false) {
-        if (tab !in TAB_RECOMMEND..TAB_LIVE) return
+        if (!tabIds.contains(tab)) return
         val previous = selectedTab
         val changed = previous != tab
         selectedTab = tab
@@ -354,58 +363,43 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
                 setHeaderCollapsed(false)
             }
         }
-        for (index in TAB_RECOMMEND..TAB_LIVE) {
-            tabs[index]?.let { label ->
-                val selected = index == tab
-                label.setTextColor(if (selected) COLOR_ROSE else COLOR_MUTED)
-                label.typeface = Ds.body(selected)
-                label.background = null
-                label.animate().cancel()
-                label.animate()
-                    .alpha(if (selected) 1f else 0.78f)
-                    .setDuration(TAB_SWITCH_DURATION_MS)
-                    .setInterpolator(MotionTokens.easeOut)
-                    .start()
-            }
+        tabIds.forEachIndexed { index, tabId ->
+            val label = tabs[index] ?: return@forEachIndexed
+            val selected = tabId == tab
+            label.setTextColor(if (selected) COLOR_ROSE else COLOR_MUTED)
+            label.typeface = Ds.body(selected)
+            label.background = null
+            label.animate().cancel()
+            label.animate()
+                .alpha(if (selected) 1f else 0.78f)
+                .setDuration(TAB_SWITCH_DURATION_MS)
+                .setInterpolator(MotionTokens.easeOut)
+                .start()
         }
-        if (isTabletLayout) {
-            if (!fromPager) {
-                tabletFeedPager?.showPage(tab, animate = changed && !MotionTokens.isReduced(context))
-            }
-            moveTabIndicator(tab, animate = changed)
-            if (changed) videoPanel(previous)?.pauseRequests()
-            if (active) activatePanel(tab)
-            syncTabletTopButton()
-            return
+        val index = tabIds.indexOf(tab).coerceAtLeast(0)
+        if (!fromPager) {
+            feedPager?.showPage(index, animate = changed && !MotionTokens.isReduced(context))
         }
-        moveTabIndicator(tab, animate = changed)
-        if (changed) {
-            videoPanel(previous)?.pauseRequests()
-            if (previous == TAB_LIVE || tab == TAB_LIVE) {
-                // 直播面板是 GridView，参与位移动画会被裁出可视区，直接显隐更稳。
-                videoPanel(previous)?.visibility = View.GONE
-                videoPanel(tab)?.visibility = View.VISIBLE
-                livePanel?.visibility = if (tab == TAB_LIVE) View.VISIBLE else View.GONE
-            } else {
-                livePanel?.visibility = View.GONE
-                animatePanelTransition(previous, tab)
-            }
-        } else {
-            videoPanel(tab)?.visibility = View.VISIBLE
-            livePanel?.visibility = if (tab == TAB_LIVE) View.VISIBLE else View.GONE
-        }
+        moveTabIndicator(index, animate = changed)
+        if (changed) videoPanel(previous)?.pauseRequests()
         if (active) activatePanel(tab)
+        if (tab == TAB_ZONE) zonePanel?.prepareVisible()
+        syncTopButton()
     }
 
     private fun activatePanel(tab: Int) {
-        if (tab == TAB_LIVE) livePanel?.activate() else videoPanel(tab)?.activate()
+        when (tab) {
+            TAB_LIVE -> livePanel?.activate()
+            TAB_ZONE -> zonePanel?.prepareVisible()
+            else -> videoPanel(tab)?.activate()
+        }
     }
 
-    /** panels 只存视频 Feed（0/1），直播 tab 越界时安全返回 null。 */
+    /** panels 只存视频 Feed（推荐 / 热门），直播、分区越界时安全返回 null。 */
     private fun videoPanel(tab: Int): FeedPanel? = panels.getOrNull(tab)
 
-    private fun moveTabIndicator(tab: Int, animate: Boolean) {
-        val target = tabs[tab] ?: return
+    private fun moveTabIndicator(index: Int, animate: Boolean) {
+        val target = tabs.getOrNull(index) ?: return
         target.post {
             val stripLeft = (target.parent as? View)?.left ?: 0
             val targetX = (stripLeft + target.left + (target.width - tabIndicator.width) / 2f).coerceAtLeast(0f)
@@ -422,46 +416,6 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
                 tabIndicator.translationX = targetX
             }
         }
-    }
-
-    private fun animatePanelTransition(from: Int, to: Int) {
-        val outgoing = panels[from] ?: return
-        val incoming = panels[to] ?: return
-        val direction = if (to > from) 1 else -1
-        outgoing.animate().cancel()
-        incoming.animate().cancel()
-        // Slide both panels simultaneously in the same direction so the new grid
-        // enters from the right/left while the old one exits the opposite edge.
-        // Both remain fully opaque and opaque-background, preventing the flash
-        // that a sequential fade causes.
-        incoming.visibility = View.VISIBLE
-        incoming.alpha = 1f
-        val pageWidth = width.toFloat().coerceAtLeast(1f)
-        val interactive = kotlin.math.abs(outgoing.translationX) > 0.5f ||
-            kotlin.math.abs(incoming.translationX) > 0.5f
-        // A tap starts the incoming panel at its natural side. A swipe already
-        // positioned both panels, so continue from those exact coordinates.
-        if (!interactive) {
-            outgoing.translationX = 0f
-            incoming.translationX = direction * pageWidth
-        }
-        outgoing.alpha = 1f
-        outgoing.animate()
-            .translationX(-direction * width.toFloat())
-            .setDuration(TAB_SWITCH_DURATION_MS)
-            .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
-            .withEndAction {
-                if (selectedTab == to) {
-                    outgoing.visibility = View.GONE
-                    outgoing.translationX = 0f
-                }
-            }
-            .start()
-        incoming.animate()
-            .translationX(0f)
-            .setDuration(TAB_SWITCH_DURATION_MS)
-            .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
-            .start()
     }
 
     private data class ScrollAnchor(val bvid: String?, val position: Int, val offset: Int)
@@ -583,7 +537,7 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
                     ) {
                         if (selectedTab == tab) {
                             if (isTabletLayout) {
-                                syncTabletTopButton()
+                                syncTopButton()
                             }
                             if (firstVisibleItem == 0 && (getChildAt(0)?.top ?: paddingTop) >= paddingTop - dp(4)) {
                                 setHeaderCollapsed(false)
@@ -1326,9 +1280,10 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
     private fun scrollOffsetKey(slot: Int): String = "$STATE_SCROLL_OFFSET_PREFIX$slot"
 
     private companion object {
-        const val TAB_RECOMMEND = 0
-        const val TAB_POPULAR = 1
-        const val TAB_LIVE = 2
+        const val TAB_RECOMMEND = HomeTabPrefs.TAB_RECOMMEND
+        const val TAB_POPULAR = HomeTabPrefs.TAB_POPULAR
+        const val TAB_LIVE = HomeTabPrefs.TAB_LIVE
+        const val TAB_ZONE = HomeTabPrefs.TAB_ZONE
         const val CARD_SPACING_DP = 5
         const val CARD_SHADOW_INSET_DP = 2
         const val SEARCH_BOX_WIDTH_DP = 224
