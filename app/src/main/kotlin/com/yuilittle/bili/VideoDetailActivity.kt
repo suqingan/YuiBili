@@ -149,6 +149,8 @@ class VideoDetailActivity : Activity() {
     /** 单 Activity 内的「上一个视频」导航栈：点相关推荐原地刷新，一次返回回到上层。 */
     private val videoBackStack = ArrayDeque<Triple<String, Long, Long>>()
     private var detailResponse: Pair<VideoItem, List<VideoPart>>? = null
+    /** 详情接口返回的同 BV 分P；合集只收录其中一个 P，切 P 与「分P」区块都依赖它。 */
+    private var currentParts: List<VideoPart> = emptyList()
     private var detailSession = ""
     /** 本地下载文件播放模式：支持音视频播放、离线合集分集列表、4 种播放模式。 */
     private var isLocalMode = false
@@ -2715,6 +2717,7 @@ class VideoDetailActivity : Activity() {
         currentBvid = item.bvid.ifBlank { currentBvid }
         currentAid = aid
         currentCid = cid
+        currentParts = parts
         currentDetail = selected
         // 收藏夹播放态下屏蔽视频自身合集，列表只以收藏夹为准
         cachedSeason = if (favoritePlayback != null) null else selected.season
@@ -2927,6 +2930,7 @@ class VideoDetailActivity : Activity() {
         detailRequest?.cancel()
         detailRequest = null
         currentDetail = null
+        currentParts = emptyList()
         if (!sameVideo) resetComments()
         clearPlaybackForMediaChange()
         infoContent.removeAllViews()
@@ -3251,6 +3255,8 @@ class VideoDetailActivity : Activity() {
         infoContent.addView(introExpandWrap, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
+        // 同 BV 多 P：稿件同时属于合集时，合集只收录其中一个 P，必须单独给分P 入口。
+        renderPartSection(item)
         // 合集/多 P：视频属于官方合集或同 BV 的 pages 多 P 时展示。
         renderSeasonSection(item)
 
@@ -3365,6 +3371,172 @@ class VideoDetailActivity : Activity() {
 
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    /**
+     * 同 BV 多 P 的「分P」切换条。
+     *
+     * 稿件既有 `pages[]` 多 P 又加入 `ugc_season` 合集时，合集只收录其中一个 P（通常是 P1），
+     * 只渲染合集就会表现为「多P 视频只认 P1」，切不到 P2/P3。
+     * 纯多 P 稿件（合集由 pages 生成、isMultiPage=true）已有「分集」卡片流，这里跳过避免重复。
+     */
+    private fun renderPartSection(item: VideoItem) {
+        val parts = currentParts
+        if (parts.size <= 1 || currentBvid.isBlank()) return
+        if (item.season?.isMultiPage == true) return
+        if (isFinishing || isDestroyed) return
+
+        val currentIndex = parts.indexOfFirst { it.cid > 0L && it.cid == currentCid }
+            .takeIf { it >= 0 } ?: 0
+
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(14), 0, dp(2))
+        }
+        infoContent.addView(section, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        section.addView(View(this).apply { setBackgroundColor(COLOR_BORDER) },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ds.hairline(this)
+            ).apply { bottomMargin = dp(12) })
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = true
+            setPadding(0, 0, 0, dp(10))
+        }
+        header.addView(TextView(this).apply {
+            text = "分P · 共 ${parts.size} P"
+            textSize = 14f
+            typeface = Ds.display(bold = true)
+            setTextColor(COLOR_INK)
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(TextView(this).apply {
+            text = "${currentIndex + 1}/${parts.size} · 全部 ›"
+            textSize = 12f
+            typeface = Ds.body(bold = true)
+            setTextColor(COLOR_ROSE)
+            includeFontPadding = false
+            isClickable = true
+            Ds.bindPressFeedback(this, 0.94f)
+            setOnClickListener {
+                showSeasonSheet(partsSeason(parts), partsAsEpisodes(parts), currentIndex)
+            }
+        })
+        section.addView(header, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val scroll = object : HorizontalScrollView(this) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                // 横滑分P 时不让外层「简介/评论」分页抢事件
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, dp(6), 0)
+        }
+        val chipViews = ArrayList<View>(parts.size)
+        parts.forEachIndexed { index, part ->
+            val isCurrent = index == currentIndex
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(11), dp(9), dp(13), dp(9))
+                background = Ds.card(
+                    this@VideoDetailActivity,
+                    fill = if (isCurrent) COLOR_ROSE_SOFT else COLOR_SOFT_FILL,
+                    border = if (isCurrent) COLOR_ROSE else null,
+                    radiusDp = Ds.Radius.control,
+                    borderPx = Ds.hairline(this@VideoDetailActivity)
+                )
+                isClickable = true
+                Ds.bindPressFeedback(this, 0.96f)
+                setOnClickListener { if (!isCurrent) selectPart(part) }
+            }
+            chip.addView(TextView(this).apply {
+                text = "P${index + 1}"
+                textSize = 11f
+                typeface = Ds.body(bold = true)
+                fontFeatureSettings = "tnum"
+                setTextColor(if (isCurrent) COLOR_ROSE else COLOR_MUTED)
+                includeFontPadding = false
+                if (isCurrent) setCompoundDrawablesWithIntrinsicBounds(
+                    PlayingBarsDrawable(COLOR_ROSE, dp(11)), null, null, null
+                )
+                compoundDrawablePadding = dp(4)
+            })
+            chip.addView(TextView(this).apply {
+                text = part.title.ifBlank { "第 ${index + 1} P" }
+                textSize = 12.5f
+                typeface = Ds.body(bold = isCurrent)
+                setTextColor(if (isCurrent) COLOR_ROSE else COLOR_INK)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+                maxWidth = dp(if (LayoutMode.isWideScreen(this@VideoDetailActivity)) 240 else 168)
+                setPadding(dp(6), 0, 0, 0)
+            })
+            row.addView(chip, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(8) })
+            chipViews += chip
+        }
+        scroll.addView(row, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        section.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        scroll.post {
+            val target = chipViews.getOrNull(currentIndex) ?: return@post
+            scroll.smoothScrollTo((target.left - dp(6)).coerceAtLeast(0), 0)
+        }
+    }
+
+    private fun partsAsEpisodes(parts: List<VideoPart>): List<UgcEpisode> =
+        parts.mapIndexed { index, part ->
+            UgcEpisode(
+                bvid = currentBvid,
+                aid = currentAid,
+                cid = part.cid,
+                title = part.title.ifBlank { "第 ${index + 1} P" },
+                duration = part.duration,
+                cover = currentDetail?.cover.orEmpty()
+            )
+        }
+
+    private fun partsSeason(parts: List<VideoPart>): UgcSeason = UgcSeason(
+        id = currentAid.takeIf { it > 0L } ?: currentBvid.hashCode().toLong(),
+        title = "分P",
+        cover = currentDetail?.cover.orEmpty(),
+        episodes = partsAsEpisodes(parts),
+        isMultiPage = true
+    )
+
+    /** 切到同一 BV 的另一个 P：只换 cid 重载播放，不重拉详情，避免闪一次「正在加载简介」。 */
+    private fun selectPart(part: VideoPart) {
+        if (part.cid <= 0L || part.cid == currentCid || currentBvid.isBlank()) return
+        reportPlayHistory(status = 2)
+        currentCid = part.cid
+        val detail = currentDetail
+        if (detail != null) {
+            currentDetail = detail.copy(
+                cid = part.cid,
+                duration = part.duration.takeIf { it > 0 } ?: detail.duration
+            )
+        }
+        clearPlaybackForMediaChange()
+        loadPlayer()
+        bindDanmakuForCurrentMedia()
+        currentDetail?.let { renderIntroduction(it) }
     }
 
     private fun renderSeasonSection(item: VideoItem) {
