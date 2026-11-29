@@ -1,9 +1,16 @@
 package com.yuilittle.bili
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.database.ContentObserver
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import java.util.WeakHashMap
 
 /**
  * 播放相关全局设置：屏幕方向与默认画质。
@@ -48,6 +55,29 @@ internal object PlayerSettingsStore {
     private const val KEY_SMART_FULLSCREEN = "smart_fullscreen_by_video_ratio"
     private const val KEY_DEFAULT_QUALITY = "default_quality"
     private const val KEY_LIVE_QUALITY = "live_quality"
+    private const val KEY_AUTO_PLAY_NEXT = "auto_play_next_video"
+    private const val KEY_AUTO_PLAY_NEXT_DELAY = "auto_play_next_delay_seconds"
+    private const val KEY_AUTO_PLAY_ON_SWITCH = "auto_play_on_video_switch"
+
+    /** 自动连播可选等待秒数。 */
+    val AUTO_PLAY_NEXT_DELAY_OPTIONS: List<Int> = listOf(1, 2, 3, 4, 5)
+
+    private const val DEFAULT_AUTO_PLAY_NEXT_DELAY = 3
+
+    /**
+     * 「跟随系统」模式下，每个 Activity 在锁定瞬间记下的方向。
+     *
+     * 系统关闭自动旋转后，跟随系统就等于「冻结当前方向」，不再响应重力感应；
+     * 记录而不是每次实时读 config，可以在退出全屏时正确回到进入播放页前的方向。
+     * 用弱引用键，Activity 销毁时在生命周期回调里一并清理。
+     */
+    private val followSystemLocks = WeakHashMap<Activity, Int>()
+
+    /** 已注册的系统旋转开关监听，避免同一 Activity 重复注册。 */
+    private val rotationObservers = WeakHashMap<Activity, ContentObserver>()
+
+    @Volatile
+    private var lifecycleHooked = false
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -128,24 +158,140 @@ internal object PlayerSettingsStore {
         if (qn > 0) prefs(context).edit().putInt(KEY_LIVE_QUALITY, qn).apply()
     }
 
+    /** 是否开启「切换播放视频时自动继续播放」（播放完自动接推荐里的下一个视频）。 */
+    fun autoPlayNextVideo(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_PLAY_NEXT, false)
+
+    fun setAutoPlayNextVideo(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_PLAY_NEXT, enabled).apply()
+    }
+
+    /** 自动连播的等待秒数（1–5 秒），默认 3 秒。 */
+    fun autoPlayNextDelaySeconds(context: Context): Int {
+        val raw = prefs(context).getInt(KEY_AUTO_PLAY_NEXT_DELAY, DEFAULT_AUTO_PLAY_NEXT_DELAY)
+        return if (raw in AUTO_PLAY_NEXT_DELAY_OPTIONS) raw else DEFAULT_AUTO_PLAY_NEXT_DELAY
+    }
+
+    fun setAutoPlayNextDelaySeconds(context: Context, seconds: Int) {
+        if (seconds in AUTO_PLAY_NEXT_DELAY_OPTIONS) {
+            prefs(context).edit().putInt(KEY_AUTO_PLAY_NEXT_DELAY, seconds).apply()
+        }
+    }
+
+    /** 是否开启「切换视频时自动播放」：点推荐/选集换视频后是否立即开始播放。 */
+    fun autoPlayOnSwitch(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_PLAY_ON_SWITCH, true)
+
+    fun setAutoPlayOnSwitch(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_PLAY_ON_SWITCH, enabled).apply()
+    }
+
+    /**
+     * 系统「自动旋转」总开关状态。
+     *
+     * 「跟随系统」必须与它绑定：关闭时锁定当前方向、不再响应重力感应。
+     * 读取失败按开启处理，避免个别机型读取受限导致整个 App 被锁死在竖屏。
+     */
+    fun isSystemAutoRotateEnabled(context: Context): Boolean = runCatching {
+        Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.ACCELEROMETER_ROTATION,
+            1
+        ) == 1
+    }.getOrDefault(true)
+
+    /**
+     * 锁到当前屏幕方向。
+     * 用进入页面时记录的方向，避免全屏退出后把横屏「锁死」成新的常态。
+     */
+    fun lockCurrentOrientation(activity: Activity): Int =
+        followSystemLocks.getOrPut(activity) { currentScreenOrientation(activity) }
+
+    private fun currentScreenOrientation(activity: Activity): Int =
+        if (activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+
     /**
      * 统一应用播放页方向，覆盖进入页面、全屏与退出全屏三个时机，
      * 避免全屏按钮把「锁定横屏/竖屏」设置覆盖掉。
      */
     fun applyPlaybackOrientation(activity: Activity) {
+        watchSystemRotation(activity)
         activity.requestedOrientation = orientationValue(activity, orientation(activity))
     }
 
     /** 把主页方向设置应用到主页/全局页面，与播放页互不影响。 */
     fun applyHomeOrientation(activity: Activity) {
+        watchSystemRotation(activity)
         activity.requestedOrientation = orientationValue(activity, homeOrientation(activity))
+    }
+
+    /**
+     * 监听系统「自动旋转」开关：用户在通知栏/设置里关掉时立即冻结当前方向，
+     * 重新打开时恢复重力感应。监听随 Activity 销毁自动注销，不产生泄漏。
+     */
+    private fun watchSystemRotation(activity: Activity) {
+        hookActivityLifecycle(activity.application)
+        if (rotationObservers.containsKey(activity)) return
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                if (activity.isFinishing || activity.isDestroyed) return
+                // 开关恢复时丢弃旧的冻结方向，重新按当前姿态接管
+                if (isSystemAutoRotateEnabled(activity)) followSystemLocks.remove(activity)
+                applyPlaybackOrientation(activity)
+            }
+        }
+        val registered = runCatching {
+            activity.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
+                false,
+                observer
+            )
+        }.isSuccess
+        if (registered) rotationObservers[activity] = observer
+    }
+
+    private fun hookActivityLifecycle(app: Application) {
+        if (lifecycleHooked) return
+        val ok = runCatching {
+            app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityStarted(activity: Activity) = Unit
+                override fun onActivityResumed(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivityStopped(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) {
+                    followSystemLocks.remove(activity)
+                    rotationObservers.remove(activity)?.let { observer ->
+                        runCatching { activity.contentResolver.unregisterContentObserver(observer) }
+                    }
+                }
+            })
+        }.isSuccess
+        if (ok) lifecycleHooked = true
     }
 
     private fun orientationValue(activity: Activity, mode: OrientationMode): Int = when (mode) {
         OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        OrientationMode.FOLLOW_SYSTEM ->
-            if (LayoutMode.isTablet) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        OrientationMode.FOLLOW_SYSTEM -> followSystemOrientation(activity)
+    }
+
+    /**
+     * 「跟随系统」真正生效的方向：
+     * - 系统自动旋转开启：手机端跟随重力（SENSOR），平板端允许四个方向（FULL_SENSOR）；
+     * - 系统自动旋转关闭：与系统行为一致，锁定当前横/竖屏，不再被重力感应切换。
+     */
+    fun followSystemOrientation(activity: Activity): Int {
+        if (!isSystemAutoRotateEnabled(activity)) return lockCurrentOrientation(activity)
+        return if (LayoutMode.isTablet) {
+            ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        }
     }
 }

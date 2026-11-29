@@ -2541,6 +2541,9 @@ class ProfileSubActivity : Activity() {
         val currentQuality = PlayerSettingsStore.defaultQuality(this)
         val autoFullscreen = PlayerSettingsStore.landscapeAutoFullscreen(this)
         val smartFullscreen = PlayerSettingsStore.smartFullscreenByVideoRatio(this)
+        val autoPlayNext = PlayerSettingsStore.autoPlayNextVideo(this)
+        val autoPlayNextDelay = PlayerSettingsStore.autoPlayNextDelaySeconds(this)
+        val autoPlayOnSwitch = PlayerSettingsStore.autoPlayOnSwitch(this)
 
         val orientationCard = newCard()
         choiceRow(
@@ -2589,9 +2592,59 @@ class ProfileSubActivity : Activity() {
             PlayerSettingsStore.setSmartFullscreenByVideoRatio(this, next)
             Toast.makeText(this, if (next) "已开启智能全屏" else "已关闭智能全屏", Toast.LENGTH_SHORT).show()
         }
+        cardDivider(orientationCard)
+        switchRow(
+            orientationCard,
+            "切换播放视频时自动继续播放",
+            autoPlayNext,
+            "一个视频看完后，自动接播推荐里的下一个视频"
+        ) { next ->
+            PlayerSettingsStore.setAutoPlayNextVideo(this, next)
+            Toast.makeText(
+                this,
+                if (next) "已开启自动连播" else "已关闭自动连播",
+                Toast.LENGTH_SHORT
+            ).show()
+            renderSettings()
+        }
+        cardDivider(orientationCard)
+        choiceRow(
+            orientationCard,
+            "自动连播等待时间",
+            "${autoPlayNextDelay} 秒",
+            autoPlayNext,
+            if (autoPlayNext) "播完等待几秒后开下一个" else "开启「自动继续播放」后生效"
+        ) {
+            showChoiceSheet(
+                "自动连播等待时间",
+                PlayerSettingsStore.AUTO_PLAY_NEXT_DELAY_OPTIONS.map {
+                    Triple(it, "$it 秒", if (it == 3) "默认" else "")
+                },
+                autoPlayNextDelay
+            ) { seconds ->
+                PlayerSettingsStore.setAutoPlayNextDelaySeconds(this, seconds)
+                Toast.makeText(this, "播完等待 $seconds 秒", Toast.LENGTH_SHORT).show()
+                renderSettings()
+            }
+        }
+        cardDivider(orientationCard)
+        switchRow(
+            orientationCard,
+            "切换视频时自动播放",
+            autoPlayOnSwitch,
+            "点推荐视频或切换分P后立即开始播放"
+        ) { next ->
+            PlayerSettingsStore.setAutoPlayOnSwitch(this, next)
+            Toast.makeText(
+                this,
+                if (next) "切换视频后将自动播放" else "切换视频后保持暂停，需手动点播放",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         listBox.addView(sectionHeader("播放", 12))
         listBox.addView(orientationCard)
         listBox.addView(hint("播放页方向设置会覆盖系统方向；智能全屏仅在「跟随系统」且竖屏时按视频比例生效。"))
+        listBox.addView(hint("「跟随系统」与系统自动旋转开关联动：系统关闭自动旋转时冻结当前横竖屏，不再响应重力感应。"))
 
         val globalCard = newCard()
         choiceRow(

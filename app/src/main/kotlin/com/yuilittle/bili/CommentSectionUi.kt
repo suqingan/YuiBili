@@ -1023,9 +1023,6 @@ internal object CommentSectionUi {
         private val sheetTopY: Int
             get() = anchorTopProvider().coerceIn(0, activity.resources.displayMetrics.heightPixels - activity.dp(260))
 
-        private val sheetHeight: Int
-            get() = (activity.resources.displayMetrics.heightPixels - sheetTopY).coerceAtLeast(activity.dp(260))
-
         init {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
             setCancelable(false)
@@ -1035,21 +1032,41 @@ internal object CommentSectionUi {
 
         override fun onStart() {
             super.onStart()
-            window?.setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT
-            )
-            window?.setGravity(Gravity.BOTTOM)
+            // 只占「评论区顶部到底部」这一块窗口，上方播放器区域完全留给视频操控，
+            // 这样开着二级回复也能暂停/拖动/全屏，不用先退出去。
+            applyWindowGeometry()
             window?.setBackgroundDrawable(ColorDrawable(0x00000000))
             window?.setWindowAnimations(0)
             window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
 
+        /** 按当前屏幕与评论区顶部计算窗口区域；平板宽屏走右侧抽屉，不压住左侧画面。 */
+        private fun applyWindowGeometry() {
+            val screenW = activity.resources.displayMetrics.widthPixels
+            val screenH = activity.resources.displayMetrics.heightPixels
+            if (useSideDrawer) {
+                panelWidthPx = (screenW * 0.38f).toInt()
+                    .coerceIn(activity.dp(360), activity.dp(460))
+                    .coerceAtMost(screenW)
+                panelHeightPx = screenH
+                panelTopPx = 0
+                window?.setGravity(Gravity.TOP or Gravity.END)
+                window?.setLayout(panelWidthPx, WindowManager.LayoutParams.MATCH_PARENT)
+            } else {
+                panelTopPx = 0
+                panelHeightPx = (screenH - sheetTopY)
+                    .coerceAtLeast(activity.dp(260))
+                    .coerceAtMost(screenH)
+                window?.setGravity(Gravity.BOTTOM)
+                window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, panelHeightPx)
+            }
+        }
+
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
+            // 不再铺满全屏的暗色遮罩：既不去色压暗视频，也不拦截视频区域的触摸
             val overlay = FrameLayout(activity).apply {
-                setBackgroundColor(0x2E000000)
-                setOnClickListener { dismissWithAnim() }
+                setBackgroundColor(Color.TRANSPARENT)
             }
             panel = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1100,18 +1117,15 @@ internal object CommentSectionUi {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             ))
             overlay.addView(panel, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, sheetHeight, Gravity.BOTTOM
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
             setContentView(overlay)
             panel.post {
-                val location = IntArray(2)
-                overlay.getLocationOnScreen(location)
-                val overlayTop = location[1]
-                val overlayWidth = overlay.width.coerceAtLeast(activity.dp(320))
+                // 窗口本身就是面板范围（见 applyWindowGeometry），这里只负责入场动画
                 val overlayHeight = overlay.height.coerceAtLeast(activity.dp(260))
                 if (useSideDrawer) {
-                    // 平板横屏：以右侧滑出抽屉呈现，宽度约 38%（360~460dp），不遮挡左侧视频播放画面
-                    panelWidthPx = (overlayWidth * 0.38f).toInt().coerceIn(activity.dp(360), activity.dp(460))
+                    // 平板横屏：右侧抽屉，宽度约 38%（360~460dp），不遮挡左侧视频播放画面
+                    panelWidthPx = overlay.width.coerceAtLeast(activity.dp(320))
                     panelHeightPx = overlayHeight
                     panel.background = Ds.card(
                         activity,
@@ -1120,28 +1134,22 @@ internal object CommentSectionUi {
                         radiusDp = 0,
                         borderPx = Ds.hairline(activity)
                     )
-                    panel.layoutParams = (panel.layoutParams as FrameLayout.LayoutParams).apply {
-                        width = panelWidthPx
-                        height = panelHeightPx
-                        gravity = Gravity.TOP or Gravity.END
-                    }
-                    panel.translationY = 0f
+                    panel.layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                    )
                     panel.translationX = panelWidthPx.toFloat()
                     panel.visibility = View.VISIBLE
                     panel.animate().translationX(0f).setDuration(220)
                         .setInterpolator(DecelerateInterpolator()).start()
                 } else {
-                    panelTopPx = (sheetTopY - overlayTop)
-                        .coerceIn(0, (overlayHeight - activity.dp(260)).coerceAtLeast(0))
-                    panelHeightPx = (overlayHeight - panelTopPx).coerceAtLeast(activity.dp(260))
-                    panel.layoutParams = (panel.layoutParams as FrameLayout.LayoutParams).apply {
-                        width = FrameLayout.LayoutParams.MATCH_PARENT
-                        height = panelHeightPx
-                        gravity = Gravity.TOP or Gravity.START
-                    }
-                    panel.translationY = (panelTopPx + panelHeightPx).toFloat()
+                    panelTopPx = 0
+                    panelHeightPx = overlayHeight
+                    panel.layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    panel.translationY = panelHeightPx.toFloat()
                     panel.visibility = View.VISIBLE
-                    panel.animate().translationY(panelTopPx.toFloat()).setDuration(220)
+                    panel.animate().translationY(0f).setDuration(220)
                         .setInterpolator(DecelerateInterpolator()).start()
                 }
             }

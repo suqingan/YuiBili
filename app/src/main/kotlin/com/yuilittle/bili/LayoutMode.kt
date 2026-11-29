@@ -3,7 +3,6 @@ package com.yuilittle.bili
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -67,10 +66,10 @@ internal object LayoutMode {
         return widthDp >= 600f
     }
 
-    /** 平板模式允许自由随重力旋转；手机模式由页面保持原逻辑。 */
+    /** 平板模式允许随重力旋转；但系统关闭「自动旋转」时同样冻结当前方向。 */
     fun applyTabletOrientationIfEnabled(activity: Activity) {
         if (isTablet) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            activity.requestedOrientation = PlayerSettingsStore.followSystemOrientation(activity)
         }
     }
 

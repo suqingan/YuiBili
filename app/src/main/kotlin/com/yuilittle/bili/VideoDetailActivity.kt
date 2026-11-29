@@ -2786,6 +2786,8 @@ class VideoDetailActivity : Activity() {
     /** 在简介卡片下方渲染「相关推荐」双列视频卡片，数据来自 B 站 related 接口。 */
     private fun renderRelatedVideos(bvid: String) {
         if (isFinishing || isDestroyed) return
+        // 换视频后旧的推荐列表立即作废，避免自动连播拿到上一个视频的推荐
+        lastRelatedVideos = null
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, dp(6))
@@ -2893,6 +2895,18 @@ class VideoDetailActivity : Activity() {
     }
 
     /**
+     * 取「相关推荐」里第一个可播、且不是当前视频的条目，供自动连播使用。
+     * 列表尚未回来（或加载失败）时返回 null，交回原有的「重播」结束态。
+     */
+    private fun nextRecommendedVideo(): VideoItem? {
+        val list = lastRelatedVideos ?: return null
+        return list.firstOrNull { video ->
+            (video.bvid.isNotBlank() || video.aid > 0L) &&
+                video.bvid != currentBvid && video.aid != currentAid
+        }
+    }
+
+    /**
      * 点击相关推荐：把当前视频压入导航栈，复用切分集骨架原地刷新左右两侧，
      * 全程不 startActivity、不叠加 Activity，内存里始终只有一个播放页。
      */
@@ -2980,6 +2994,9 @@ class VideoDetailActivity : Activity() {
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun clearPlaybackForMediaChange() {
+        // 换视频后是否自动开始播放：由「切换视频时自动播放」开关决定。
+        // 关闭时保持当前暂停意图，切换后停在新视频的首帧，等用户自己点播放。
+        userWantsPlayback = PlayerSettingsStore.autoPlayOnSwitch(this)
         playbackGeneration++
         playbackRequest?.cancel()
         playbackRequest = null
@@ -4572,6 +4589,26 @@ class VideoDetailActivity : Activity() {
                                     switchLocalTask(nextId)
                                     return
                                 }
+                            }
+                        }
+                        // 自动连播：设置开启时从「相关推荐」里接上下一个视频，看完不用手动点
+                        if (!isLocalMode && PlayerSettingsStore.autoPlayNextVideo(this@VideoDetailActivity)) {
+                            val next = nextRecommendedVideo()
+                            if (next != null) {
+                                val waitMs = PlayerSettingsStore.autoPlayNextDelaySeconds(
+                                    this@VideoDetailActivity
+                                ) * 1_000L
+                                handler.postDelayed({
+                                    if (isFinishing || isDestroyed) return@postDelayed
+                                    // 期间用户点了重播/切走就不再抢播
+                                    if (exoPlayer !== player || player.playbackState != Player.STATE_ENDED) {
+                                        return@postDelayed
+                                    }
+                                    // 自动连播是明确的连看意图，忽略「切换视频时自动播放」开关
+                                    userWantsPlayback = true
+                                    playRecommendedVideo(next)
+                                }, waitMs)
+                                return
                             }
                         }
                         endedState = true
