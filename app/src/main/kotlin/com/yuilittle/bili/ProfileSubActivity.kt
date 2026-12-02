@@ -2544,6 +2544,8 @@ class ProfileSubActivity : Activity() {
         val autoPlayNext = PlayerSettingsStore.autoPlayNextVideo(this)
         val autoPlayNextDelay = PlayerSettingsStore.autoPlayNextDelaySeconds(this)
         val autoPlayOnSwitch = PlayerSettingsStore.autoPlayOnSwitch(this)
+        val pipEnabled = PlayerSettingsStore.pictureInPicture(this)
+        val gestureAdjust = PlayerSettingsStore.gestureBrightnessVolume(this)
         val clipboardLink = PlayerSettingsStore.clipboardLinkPrompt(this)
 
         val orientationCard = newCard()
@@ -2639,6 +2641,34 @@ class ProfileSubActivity : Activity() {
             Toast.makeText(
                 this,
                 if (next) "切换视频后将自动播放" else "切换视频后保持暂停，需手动点播放",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        cardDivider(orientationCard)
+        switchRow(
+            orientationCard,
+            "画中画小窗播放",
+            pipEnabled,
+            "正在播放时回到桌面或其他应用，自动缩成小窗继续播放"
+        ) { next ->
+            PlayerSettingsStore.setPictureInPicture(this, next)
+            Toast.makeText(
+                this,
+                if (next) "已开启画中画，离开应用时自动小窗播放" else "已关闭画中画",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        cardDivider(orientationCard)
+        switchRow(
+            orientationCard,
+            "手势调节亮度与音量",
+            gestureAdjust,
+            "播放页左侧上下滑调亮度、右侧上下滑调音量（直播同样生效）"
+        ) { next ->
+            PlayerSettingsStore.setGestureBrightnessVolume(this, next)
+            Toast.makeText(
+                this,
+                if (next) "已开启手势调节" else "已关闭手势调节，仅保留横滑快进",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -2764,6 +2794,20 @@ class ProfileSubActivity : Activity() {
                 }
             )
         )
+
+        val storageCard = newCard()
+        choiceRow(
+            storageCard,
+            "缓存管理",
+            "查看与清理",
+            true,
+            "统计下载、图片与临时缓存占用，支持分项清理"
+        ) {
+            CacheManagerActivity.open(this)
+        }
+        listBox.addView(sectionHeader("存储", 18))
+        listBox.addView(storageCard)
+        listBox.addView(hint("缓存清理不会影响登录状态、收藏与追番记录；离线下载内容需在「下载管理」里删除。"))
 
         animateRowIn(orientationCard, 0)
         animateRowIn(globalCard, 1)

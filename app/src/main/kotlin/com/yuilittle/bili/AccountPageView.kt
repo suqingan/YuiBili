@@ -658,6 +658,14 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         menuRow(MenuIconView.WATCH_LATER, "稍后再看") {
             openSubPage(ProfileSubActivity.MODE_WATCH_LATER)
         }
+        addMenuDivider()
+        menuRow(MenuIconView.BANGUMI, "我的追番") {
+            BangumiFollowActivity.open(context, 1)
+        }
+        addMenuDivider()
+        menuRow(MenuIconView.CINEMA, "我的追剧") {
+            BangumiFollowActivity.open(context, 2)
+        }
         if (includeFavorites) {
             addMenuDivider()
             menuRow(MenuIconView.FAVORITE, "我的收藏") {
@@ -667,6 +675,10 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         addMenuDivider()
         menuRow(MenuIconView.DOWNLOADS, "下载管理") {
             DownloadManagerActivity.open(context)
+        }
+        addMenuDivider()
+        menuRow(MenuIconView.CACHE, "缓存管理") {
+            CacheManagerActivity.open(context)
         }
         if (includeSettings) {
             addMenuDivider()
@@ -1310,6 +1322,9 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             const val MOON = 6
             const val SETTINGS = 7
             const val WATCH_LATER = 8
+            const val BANGUMI = 9
+            const val CINEMA = 10
+            const val CACHE = 11
         }
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1401,6 +1416,44 @@ class AccountPageView(context: Context) : LinearLayout(context) {
                     val plusY = cy + dpf(5.6f)
                     canvas.drawLine(plusX - dpf(2.2f), plusY, plusX + dpf(2.2f), plusY, paint)
                     canvas.drawLine(plusX, plusY - dpf(2.2f), plusX, plusY + dpf(2.2f), paint)
+                }
+                BANGUMI -> {
+                    // 显示器 + 播放三角：追番
+                    val rect = android.graphics.RectF(
+                        cx - dpf(7.4f), cy - dpf(6.4f), cx + dpf(7.4f), cy + dpf(4.4f)
+                    )
+                    canvas.drawRoundRect(rect, dpf(2f), dpf(2f), paint)
+                    canvas.drawLine(cx, cy + dpf(4.4f), cx, cy + dpf(7.6f), paint)
+                    canvas.drawLine(cx - dpf(4.2f), cy + dpf(7.6f), cx + dpf(4.2f), cy + dpf(7.6f), paint)
+                    val tri = Path().apply {
+                        moveTo(cx - dpf(1.6f), cy - dpf(3.0f))
+                        lineTo(cx + dpf(2.6f), cy - dpf(1.0f))
+                        lineTo(cx - dpf(1.6f), cy + dpf(1.0f))
+                        close()
+                    }
+                    canvas.drawPath(tri, fill)
+                }
+                CINEMA -> {
+                    // 胶片：追剧
+                    val rect = android.graphics.RectF(
+                        cx - dpf(7.6f), cy - dpf(6.0f), cx + dpf(7.6f), cy + dpf(6.0f)
+                    )
+                    canvas.drawRoundRect(rect, dpf(2.2f), dpf(2.2f), paint)
+                    for (i in -1..1) {
+                        canvas.drawCircle(cx + i * dpf(4.2f), cy - dpf(3.6f), dpf(0.9f), fill)
+                        canvas.drawCircle(cx + i * dpf(4.2f), cy + dpf(3.6f), dpf(0.9f), fill)
+                    }
+                    canvas.drawLine(cx - dpf(4.6f), cy, cx + dpf(4.6f), cy, paint)
+                }
+                CACHE -> {
+                    // 存储：三层叠放的圆角横条
+                    for (i in -1..1) {
+                        val y = cy + i * dpf(4.2f)
+                        val rect = android.graphics.RectF(
+                            cx - dpf(7.2f), y - dpf(1.8f), cx + dpf(7.2f), y + dpf(1.8f)
+                        )
+                        canvas.drawRoundRect(rect, dpf(1.8f), dpf(1.8f), paint)
+                    }
                 }
                 SETTINGS -> {
                     // 细齿轮：内圈 + 八颗齿，保持与其他菜单图标同样的线性风格

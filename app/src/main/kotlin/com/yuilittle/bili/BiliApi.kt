@@ -237,7 +237,23 @@ data class PgcSeasonDetail(
     val evaluate: String,
     val episodes: List<PgcEpisode>,
     val isFinish: Boolean,
-    val seasons: List<PgcSeasonRef> = emptyList()
+    val seasons: List<PgcSeasonRef> = emptyList(),
+    /** 当前登录账号是否已追番/追剧（来自 user_status.follow）。 */
+    val followed: Boolean = false
+)
+
+/**
+ * 「我的追番 / 我的追剧」条目，来自 x/space/bangumi/follow/list。
+ * type=1 番剧（追番），type=2 影视（追剧）。
+ */
+data class BangumiFollow(
+    val seasonId: Long,
+    val title: String,
+    val cover: String,
+    val progress: String = "",
+    val statusText: String = "",
+    val seasonType: Int = 1,
+    val isFinish: Boolean = false
 )
 
 /** One downloadable quality entry (qn + label + required privilege). */
@@ -275,7 +291,14 @@ internal object BiliHttp {
     fun json(response: Response): JSONObject {
         val body = response.body?.string().orEmpty()
         if (body.isBlank()) throw IOException("网络请求没有返回内容（HTTP ${response.code}）")
-        return JSONObject(body)
+        val trimmed = body.trimStart()
+        // 接口下线 / 风控时返回的是 HTML 错误页，直接 JSONObject 会抛
+        // "Value <!DOCTYPE of type java.lang.String cannot be converted to JSONObject"，
+        // 这里提前拦成可读文案。
+        if (!trimmed.startsWith("{")) {
+            throw IOException("接口暂时不可用（HTTP ${response.code}），请稍后再试")
+        }
+        return JSONObject(trimmed)
     }
 }
 
@@ -752,11 +775,117 @@ object BiliApi {
                         badge = s.optString("badge")
                     )
                 }
+                val followed = r.optJSONObject("user_status")?.optInt("follow", 0) == 1
                 mainHandler.post {
-                    callback(PgcSeasonDetail(media, r.optString("evaluate"), eps, isFinish, seasonRefs), null)
+                    callback(
+                        PgcSeasonDetail(media, r.optString("evaluate"), eps, isFinish, seasonRefs, followed),
+                        null
+                    )
                 }
             } catch (error: Exception) {
                 mainHandler.post { callback(null, readableError(error)) }
+            }
+        }
+    }
+
+    /**
+     * 追番 / 取消追番（需登录 + CSRF）。seasonId 即 pgc season_id。
+     *
+     * 走 web 端现行的 pgc/web/follow/add|del；
+     * 旧的 x/space/bangumi/follow/add 已下线，会返回 404 HTML 页，
+     * 解析时抛出 "Value <!DOCTYPE ... cannot be converted to JSONObject"。
+     *
+     * @param onResult (是否成功, 错误文案, 站方 toast 文案)
+     */
+    fun followPgcSeason(
+        seasonId: Long,
+        follow: Boolean,
+        onResult: (Boolean, String?, String?) -> Unit
+    ) {
+        if (seasonId <= 0L) { onResult(false, "剧集不存在", null); return }
+        if (!BiliSessionStore.isLoggedIn()) { onResult(false, "请先登录", null); return }
+        val csrf = csrfToken()
+        if (csrf.isBlank()) { onResult(false, "登录状态已失效，请重新登录", null); return }
+        executeNetwork(
+            onRejected = { mainHandler.post { onResult(false, "操作过快，请稍后再试", null) } }
+        ) {
+            try {
+                val action = if (follow) "add" else "del"
+                val root = postForm(
+                    "https://api.bilibili.com/pgc/web/follow/$action",
+                    linkedMapOf(
+                        "season_id" to seasonId.toString(),
+                        "csrf" to csrf
+                    )
+                )
+                val code = root.optInt("code", -1)
+                if (code == -111) {
+                    mainHandler.post { onResult(false, "登录状态已失效，请重新登录", null) }
+                    return@executeNetwork
+                }
+                ensureSuccess(root)
+                val toast = root.optJSONObject("result")?.optString("toast").orEmpty().trim()
+                mainHandler.post { onResult(true, null, toast.ifBlank { null }) }
+            } catch (error: Exception) {
+                val message = readableError(error)
+                mainHandler.post { onResult(false, message, null) }
+            }
+        }
+    }
+
+    /**
+     * 拉取当前账号的追番（type=1）/ 追剧（type=2）列表。
+     * 走 x/space/bangumi/follow/list，vmid 取本地缓存的登录 UID。
+     */
+    fun fetchBangumiFollows(
+        type: Int,
+        page: Int,
+        callback: (List<BangumiFollow>?, Boolean, String?) -> Unit
+    ) {
+        if (!BiliSessionStore.isLoggedIn()) { callback(null, false, "请先登录"); return }
+        val uid = BiliSessionStore.cachedProfile()?.uid ?: 0L
+        if (uid <= 0L) { callback(null, false, "登录信息不完整，请重新登录"); return }
+        executeNetwork(
+            onRejected = { mainHandler.post { callback(null, false, "操作过快，请稍后再试") } }
+        ) {
+            try {
+                val url = "https://api.bilibili.com/x/space/bangumi/follow/list" +
+                    "?type=${if (type == 2) 2 else 1}&follow_status=0&pn=${page.coerceAtLeast(1)}" +
+                    "&ps=20&vmid=$uid&order=0"
+                val root = getJson(url, mapOf("Cookie" to BiliSessionStore.cookie()))
+                ensureSuccess(root)
+                val data = root.optJSONObject("data")
+                val list = data?.optJSONArray("list") ?: JSONArray()
+                val items = ArrayList<BangumiFollow>(list.length())
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    val seasonId = item.optLong("season_id", 0L)
+                    if (seasonId <= 0L) continue
+                    val total = item.optInt("total_count", 0)
+                    val finish = item.optInt("is_finish", 0) == 1
+                    val newest = item.optInt("newest_ep_index", 0)
+                    val progress = item.optString("progress").trim()
+                    val status = when {
+                        progress.isNotBlank() -> progress
+                        finish && total > 0 -> "全 $total 话"
+                        newest > 0 -> "更新至第 $newest 话"
+                        total > 0 -> "共 $total 话"
+                        else -> ""
+                    }
+                    items += BangumiFollow(
+                        seasonId = seasonId,
+                        title = item.optString("title").ifBlank { "未命名" },
+                        cover = normalizeUrl(item.optString("cover")),
+                        progress = progress,
+                        statusText = status,
+                        seasonType = item.optInt("season_type", type),
+                        isFinish = finish
+                    )
+                }
+                val hasNext = items.isNotEmpty() && (list.length() >= 20)
+                mainHandler.post { callback(items, hasNext, null) }
+            } catch (error: Exception) {
+                mainHandler.post { callback(null, false, readableError(error)) }
             }
         }
     }
@@ -2674,7 +2803,13 @@ object BiliApi {
 
     private fun readableError(error: Exception): String {
         val message = error.message?.trim().orEmpty()
-        return if (message.isBlank()) "网络暂不可用，请稍后再试" else message
+        return when {
+            message.isBlank() -> "网络暂不可用，请稍后再试"
+            message.contains("JSONObject", ignoreCase = true) ||
+                message.contains("<!DOCTYPE", ignoreCase = true) ->
+                "接口返回异常，请稍后再试"
+            else -> message
+        }
     }
 }
 

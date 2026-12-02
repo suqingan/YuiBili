@@ -514,7 +514,7 @@ class LiveRoomActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val hint = TextView(this).apply {
-            text = "直播画面存在延迟；卡顿时可点击画面中的刷新按钮重新连接。画面左侧上下滑调亮度、右侧上下滑调音量。"
+            text = "直播画面存在延迟；卡顿时可点击画面中的刷新按钮重新连接。画面左侧上下滑调亮度、右侧上下滑调音量（可在设置中关闭手势调节）。"
             textSize = 11.5f
             typeface = Ds.body()
             setTextColor(0x59FFFFFF)
@@ -799,6 +799,11 @@ class LiveRoomActivity : Activity() {
                 val dy = event.y - gestureStartY
                 if (gestureMode == GESTURE_NONE) {
                     if (kotlin.math.abs(dy) < dp(10)) return true
+                    if (!PlayerSettingsStore.gestureBrightnessVolume(this)) {
+                        // 关闭手势调节后只保留轻点切换控制栏，上下滑不再改亮度/音量
+                        gestureMoved = true
+                        return true
+                    }
                     gestureMode = if (event.x < playerView.width / 2f) {
                         GESTURE_BRIGHTNESS
                     } else {

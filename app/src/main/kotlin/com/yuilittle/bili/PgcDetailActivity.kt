@@ -192,6 +192,8 @@ class PgcDetailActivity : Activity() {
     /** 切集请求进行中 currentDetail 会置空，用该缓存保证抽屉仍可展开。 */
     private var cachedSeason: UgcSeason? = null
     private var isFullscreen = false
+    /** 当前是否处于画中画小窗。 */
+    private var pipActive = false
     /** 横屏进入自动全屏只在进入播放页时判断一次，避免旋转/退出后反复触发。 */
     private var autoFullscreenEntryChecked = false
     private var currentStream: BiliPlayUrl.DashStream? = null
@@ -314,6 +316,10 @@ class PgcDetailActivity : Activity() {
     // ── Follow button state (server-backed; no local fake store) ──
     private var followBtnRef: TextView? = null
     private var followInFlight = false
+    /** 追番/追剧按钮与状态（season 模式）。 */
+    private var pgcFollowBtn: TextView? = null
+    private var pgcFollowed = false
+    private var pgcFollowInFlight = false
     private var currentFollowed = false
     // ── Video action bar (like / favorite / download / share) ──
     private var videoLiked = false
@@ -2070,6 +2076,45 @@ class PgcDetailActivity : Activity() {
         }
     }
 
+    /** 追番按钮视觉：未追为玫瑰实心，已追为柔和浅底 + 描边。 */
+    private fun applyPgcFollowUi(btn: TextView, label: String, followed: Boolean) {
+        btn.text = if (followed) "已$label" else label
+        if (followed) {
+            btn.setTextColor(Ds.colors.muted)
+            btn.background = Ds.pill(this, COLOR_FOLLOWED_CHIP, Ds.colors.lineSoft)
+        } else {
+            btn.setTextColor(COLOR_ON_ROSE)
+            btn.background = Ds.pill(this, COLOR_ROSE)
+        }
+    }
+
+    /** 追番 / 取消追番：先改 UI 再请求，失败回滚并提示。 */
+    private fun togglePgcFollow(btn: TextView, label: String) {
+        if (pgcFollowInFlight) return
+        if (!BiliSessionStore.isLoggedIn()) {
+            Toast.makeText(this, "请先在「我的」登录后再$label", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val target = !pgcFollowed
+        pgcFollowInFlight = true
+        pgcFollowed = target
+        pgcDetail = pgcDetail?.copy(followed = target)
+        applyPgcFollowUi(btn, label, target)
+        BiliApi.followPgcSeason(seasonId, target) { ok, error, serverToast ->
+            if (isFinishing || isDestroyed) return@followPgcSeason
+            pgcFollowInFlight = false
+            if (!ok) {
+                pgcFollowed = !target
+                pgcDetail = pgcDetail?.copy(followed = pgcFollowed)
+                applyPgcFollowUi(btn, label, pgcFollowed)
+                Toast.makeText(this, error ?: "操作失败，请重试", Toast.LENGTH_SHORT).show()
+            } else {
+                val fallback = if (target) "已$label，可在「我的」查看" else "已取消$label"
+                Toast.makeText(this, serverToast ?: fallback, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun applyFollowUi(btn: TextView, followed: Boolean) {
         btn.text = if (followed) "已关注" else "关注"
         btn.typeface = Ds.body(true)
@@ -2499,6 +2544,45 @@ class PgcDetailActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         infoContent.addView(introExpandWrap, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // ── 4.5 追番 / 追剧入口：番剧、国创叫「追番」，影视类叫「追剧」 ──
+        if (seasonId > 0L && pgcDetail != null && ugcOverride == null) {
+            pgcFollowed = pgcDetail?.followed == true
+            val isBangumi = pgcDetail?.media?.seasonType == 1 || pgcDetail?.media?.seasonType == 4
+            val actionLabel = if (isBangumi) "追番" else "追剧"
+            val followRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, dp(2))
+            }
+            val pill = TextView(this).apply {
+                textSize = 13f
+                typeface = Ds.body(true)
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(20), dp(8), dp(20), dp(8))
+                Ds.bindPressFeedback(this, 0.94f)
+            }
+            pgcFollowBtn = pill
+            applyPgcFollowUi(pill, actionLabel, pgcFollowed)
+            pill.setOnClickListener { togglePgcFollow(pill, actionLabel) }
+            followRow.addView(pill, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            followRow.addView(TextView(this).apply {
+                text = if (pgcFollowed) "已加入我的${if (isBangumi) "追番" else "追剧"}"
+                else "收藏这部${if (isBangumi) "番剧" else "剧集"}，更新时可在「我的」查看"
+                textSize = 11.5f
+                typeface = Ds.body()
+                setTextColor(Ds.colors.subtle)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(12), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            introExpandWrap.addView(followRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
 
         // ── 5. 轻盈开放式操作栏（无硬边框盒子，紧贴在简介下方）──
         run {
@@ -3530,6 +3614,8 @@ class PgcDetailActivity : Activity() {
                 if (canUsePlayback(generation) && player === exoPlayer && videoSize.width > 0) {
                     sampledVideoWidth = videoSize.width
                     sampledVideoHeight = videoSize.height
+                    // 拿到真实比例后重排播放区，16:10 / 21:9 / 竖屏视频都能贴合
+                    if (!isFullscreen) applyPageSplitLayout()
                     Log.i(
                         "YuiBiliPlayer",
                         "video-size ${videoSize.width}x${videoSize.height} playingQuality=${playingStream?.actualQuality}"
@@ -4200,8 +4286,26 @@ class PgcDetailActivity : Activity() {
             (resources.displayMetrics.widthPixels / resources.displayMetrics.density) >= 600f
 
     /** 平板横屏左右双栏（左播放右简介/评论），平板竖屏/手机端保持上下布局。 */
+    /**
+     * 当前视频的宽高比（宽 / 高）。优先用解码器回报的真实尺寸，
+     * 未拿到时按 16:9 估算；异常值收敛到 0.4 ~ 3.0，避免布局算出负数或过大。
+     */
+    private fun playerAspectRatio(): Float {
+        val w = sampledVideoWidth
+        val h = sampledVideoHeight
+        if (w > 0 && h > 0) {
+            return (w.toFloat() / h.toFloat()).coerceIn(0.4f, 3f)
+        }
+        return 16f / 9f
+    }
+
     private fun applyPageSplitLayout() {
         if (!::page.isInitialized || !::playerHost.isInitialized || !::infoArea.isInitialized) return
+        // 画中画：只让视频画面铺满小窗，任何一次重排都不能把详情区放回来。
+        if (isPipActive()) {
+            pipOnlyVideo()
+            return
+        }
         if (isFullscreen) return
         val dm = resources.displayMetrics
         if (isTabletSplitActive()) {
@@ -4216,13 +4320,20 @@ class PgcDetailActivity : Activity() {
             if (::danmakuView.isInitialized) danmakuView.setFullscreenMode(true)
         } else {
             page.orientation = LinearLayout.VERTICAL
-            val raw16x9 = dm.widthPixels * 9 / 16
+            // 播放区高度按「真实视频比例」算，并受屏幕比例约束：
+            // 16:9 / 16:10 / 21:9 等比例都不会被硬套成 16:9 而留下大片黑边；
+            // 竖屏视频和超宽视频也会被限制在合理高度内，避免把详情与评论挤没。
             val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val playerHeight = when {
-                LayoutMode.isTablet -> minOf(raw16x9, (dm.heightPixels * 0.45f).toInt())
-                landscape -> minOf(raw16x9, (dm.heightPixels * 0.52f).toInt())
-                else -> raw16x9
+            val ratio = playerAspectRatio()
+            val base = (dm.widthPixels / ratio).toInt()
+            val limitRatio = when {
+                LayoutMode.isTablet -> 0.46f
+                landscape -> 0.56f
+                else -> 0.68f
             }
+            val playerHeight = base
+                .coerceAtMost((dm.heightPixels * limitRatio).toInt())
+                .coerceAtLeast(dp(150))
             playerHost.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, playerHeight)
             tabletSplitDivider?.visibility = View.GONE
             infoArea.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -5424,6 +5535,10 @@ class PgcDetailActivity : Activity() {
     }
 
     override fun onPause() {
+        if (isPipActive()) {
+            super.onPause()
+            return
+        }
         reportPlayHistory(status = 2)
         activityResumed = false
         handler.removeCallbacks(historyTick)
@@ -5440,6 +5555,10 @@ class PgcDetailActivity : Activity() {
     }
 
     override fun onStop() {
+        if (isPipActive()) {
+            super.onStop()
+            return
+        }
         danmakuController?.onStop()
         if (::playerView.isInitialized) {
             val retained = exoPlayer
@@ -5469,6 +5588,96 @@ class PgcDetailActivity : Activity() {
             }
         }
         super.onStop()
+    }
+
+    /** 正在播放时按 Home 自动进入画中画。 */
+    override fun onUserLeaveHint() {
+        if (enterPipMode()) return
+        super.onUserLeaveHint()
+    }
+
+    /**
+     * 进入画中画。先把界面切成「只剩视频」，再请求进入，
+     * 否则系统抓到的窗口内容里还会带着详情/评论区（比例也会被拉成竖长条）。
+     */
+    private fun enterPipMode(): Boolean {
+        if (!PipHelper.isEnabled(this) || isPipActive() || !canEnterPip()) return false
+        pipActive = true
+        pipOnlyVideo()
+        val entered = PipHelper.enter(this, sampledVideoWidth, sampledVideoHeight)
+        if (!entered) {
+            pipActive = false
+            restoreFromPip()
+        } else {
+            // 个别 ROM 会「返回成功但没真正进小窗」：900ms 后仍未进入就还原界面，避免只剩视频。
+            handler.postDelayed({
+                if (!isInPictureInPictureMode) {
+                    pipActive = false
+                    restoreFromPip()
+                }
+            }, 900L)
+        }
+        return entered
+    }
+
+    /** 小窗形态：详情区、分栏线、控制层全部收起，播放器铺满整个窗口。 */
+    private fun pipOnlyVideo() {
+        if (!::page.isInitialized) return
+        page.orientation = LinearLayout.VERTICAL
+        if (::infoArea.isInitialized) infoArea.visibility = View.GONE
+        tabletSplitDivider?.visibility = View.GONE
+        if (::playerHost.isInitialized) {
+            playerHost.visibility = View.VISIBLE
+            playerHost.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        if (::controlOverlay.isInitialized) controlOverlay.visibility = View.GONE
+        controlsVisible = false
+        page.requestLayout()
+    }
+
+    /** 退出小窗：恢复详情区与正常上下/左右分栏。 */
+    private fun restoreFromPip() {
+        if (!::page.isInitialized) return
+        if (::infoArea.isInitialized) infoArea.visibility = View.VISIBLE
+        applyPageSplitLayout()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipActive = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            controlsHideRunnable?.let { handler.removeCallbacks(it) }
+            if (::controlOverlay.isInitialized) {
+                controlOverlay.animate().cancel()
+                controlOverlay.visibility = View.GONE
+            }
+            controlsVisible = false
+            closeSeasonDrawer(immediate = true)
+            danmakuSettingsDrawer?.close(immediate = true)
+            pipOnlyVideo()
+            if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
+            if (userWantsPlayback && exoPlayer?.isPlaying != true) exoPlayer?.play()
+        } else {
+            if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
+            restoreFromPip()
+            if (::controlOverlay.isInitialized) showControls()
+        }
+    }
+
+    private fun isPipActive(): Boolean =
+        pipActive || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)
+
+    private fun canEnterPip(): Boolean {
+        val player = exoPlayer ?: return false
+        if (::playerError.isInitialized && playerError.visibility == View.VISIBLE) return false
+        if (player.playbackState == Player.STATE_IDLE) return false
+        return userWantsPlayback || player.isPlaying
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

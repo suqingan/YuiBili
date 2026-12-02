@@ -207,12 +207,15 @@ class PgcListActivity : Activity() {
     private fun subtitle(): String =
         "$feedTitle · ${sortOptions().firstOrNull { it.second == order }?.first ?: "排序"}"
 
-    /** 一行六个竖版海报（大屏再加到八个），与官方客户端的密集片单一致。 */
+    /**
+     * 手机一行 4 张竖版海报（封面尺寸正常、不糊），宽屏平板 6 张，超大屏 8 张。
+     * 之前手机 6 张会让每张只有 50dp 左右，封面被压得又小又糊。
+     */
     private fun columns(): Int {
         val widthDp = resources.configuration.screenWidthDp
         return when {
-            widthDp >= 900 -> 8
-            widthDp >= 330 -> 6
+            widthDp >= 1000 -> 8
+            widthDp >= 700 -> 6
             else -> 4
         }
     }
@@ -293,7 +296,7 @@ class PgcListActivity : Activity() {
             if (item.badge.isNotBlank()) {
                 coverBox.addView(TextView(this@PgcListActivity).apply {
                     text = item.badge
-                    textSize = 7f
+                    textSize = 9f
                     typeface = Ds.body(true)
                     setTextColor(android.graphics.Color.WHITE)
                     setPadding(dp(3), 0, dp(3), dp(1))
@@ -311,7 +314,7 @@ class PgcListActivity : Activity() {
             if (item.score.isNotBlank()) {
                 coverBox.addView(TextView(this@PgcListActivity).apply {
                     text = item.score
-                    textSize = 7.5f
+                    textSize = 9f
                     typeface = Ds.body(true)
                     setTextColor(android.graphics.Color.WHITE)
                     setPadding(dp(3), 0, dp(3), dp(1))
@@ -330,11 +333,13 @@ class PgcListActivity : Activity() {
             column.addView(coverBox, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, coverHeight
             ))
-            CoverLoader.load(cover, item.cover, thumbEdge = coverHeight)
+            // 分区接口的封面常带 @480w_640h 这类后缀（可能偏小）。这里主动换成 3:4 的
+            // 480×640 高清图，四列布局下每张卡片都能清晰显示且不变形。
+            CoverLoader.load(cover, hiresCover(item.cover), thumbEdge = coverHeight.coerceAtLeast(dp(420)))
 
             column.addView(TextView(this@PgcListActivity).apply {
                 text = item.title
-                textSize = 9.5f
+                textSize = 11.5f
                 typeface = Ds.body(true)
                 setTextColor(Ds.colors.text)
                 maxLines = 2
@@ -346,7 +351,7 @@ class PgcListActivity : Activity() {
             if (item.indexShow.isNotBlank()) {
                 column.addView(TextView(this@PgcListActivity).apply {
                     text = item.indexShow
-                    textSize = 8.5f
+                    textSize = 10f
                     typeface = Ds.body()
                     setTextColor(Ds.colors.muted)
                     maxLines = 1
@@ -361,6 +366,13 @@ class PgcListActivity : Activity() {
             }
             return column
         }
+    }
+
+    /** 把任意封面地址统一成 3:4 的 480×640 高清图，避免拿到接口里的低清缩略图。 */
+    private fun hiresCover(raw: String): String {
+        val base = raw.substringBefore('@')
+        if (base.isBlank()) return raw
+        return base + "@480w_640h.webp"
     }
 
     /** 一列实际可用宽度（已扣掉左右内边距与列间距），按 3:4 竖版海报算封面高度。 */

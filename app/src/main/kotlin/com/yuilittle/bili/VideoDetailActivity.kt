@@ -179,6 +179,8 @@ class VideoDetailActivity : Activity() {
     /** 切集请求进行中 currentDetail 会置空，用该缓存保证抽屉仍可展开。 */
     private var cachedSeason: UgcSeason? = null
     private var isFullscreen = false
+    /** 当前是否处于画中画小窗（部分 ROM 生命周期回调与状态不同步，单独记一份）。 */
+    private var pipActive = false
     /** 横屏进入自动全屏只在进入播放页时判断一次，避免旋转/退出后反复触发。 */
     private var autoFullscreenEntryChecked = false
     private var currentStream: BiliPlayUrl.DashStream? = null
@@ -4668,6 +4670,8 @@ class VideoDetailActivity : Activity() {
                 if (canUsePlayback(generation) && player === exoPlayer && videoSize.width > 0) {
                     sampledVideoWidth = videoSize.width
                     sampledVideoHeight = videoSize.height
+                    // 拿到真实比例后重排播放区，16:10 / 21:9 / 竖屏视频都能贴合
+                    if (!isFullscreen) applyPageSplitLayout()
                     Log.i(
                         "YuiBiliPlayer",
                         "video-size ${videoSize.width}x${videoSize.height} playingQuality=${playingStream?.actualQuality}"
@@ -5346,9 +5350,27 @@ class VideoDetailActivity : Activity() {
         LayoutMode.isTablet && !isFullscreen && resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels &&
             (resources.displayMetrics.widthPixels / resources.displayMetrics.density) >= 600f
 
+    /**
+     * 当前视频的宽高比（宽 / 高）。优先用解码器回报的真实尺寸，
+     * 未拿到时按 16:9 估算；异常值收敛到 0.4 ~ 3.0，避免布局算出负数或过大。
+     */
+    private fun playerAspectRatio(): Float {
+        val w = sampledVideoWidth
+        val h = sampledVideoHeight
+        if (w > 0 && h > 0) {
+            return (w.toFloat() / h.toFloat()).coerceIn(0.4f, 3f)
+        }
+        return 16f / 9f
+    }
+
     /** 根据当前模式与屏幕方向排列播放器与详情区：手机端恒定上下；平板横屏左播放(62%)右详情(38%)，平板竖屏上限46%高。 */
     private fun applyPageSplitLayout() {
         if (!::page.isInitialized || !::playerHost.isInitialized || !::infoArea.isInitialized) return
+        // 画中画：只让视频画面铺满小窗，任何一次重排都不能把详情区放回来。
+        if (isPipActive()) {
+            pipOnlyVideo()
+            return
+        }
         if (isFullscreen) return
         val dm = resources.displayMetrics
         if (isTabletSplitActive()) {
@@ -5363,15 +5385,20 @@ class VideoDetailActivity : Activity() {
             if (::danmakuView.isInitialized) danmakuView.setFullscreenMode(true)
         } else {
             page.orientation = LinearLayout.VERTICAL
-            val raw16x9 = dm.widthPixels * 9 / 16
-            // 锁定横屏（或用户跟随系统旋到横屏）时，手机竖屏设计的播放器会占满高度；
-            // 限制为屏幕高度的一部分，给下方详情/评论留出可用空间。
+            // 播放区高度按「真实视频比例」算，并受屏幕比例约束：
+            // 16:9 / 16:10 / 21:9 等比例都不会被硬套成 16:9 而留下大片黑边；
+            // 竖屏视频和超宽视频也会被限制在合理高度内，避免把详情与评论挤没。
             val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val playerHeight = when {
-                LayoutMode.isTablet -> minOf(raw16x9, (dm.heightPixels * 0.45f).toInt())
-                landscape -> minOf(raw16x9, (dm.heightPixels * 0.52f).toInt())
-                else -> raw16x9
+            val ratio = playerAspectRatio()
+            val base = (dm.widthPixels / ratio).toInt()
+            val limitRatio = when {
+                LayoutMode.isTablet -> 0.46f
+                landscape -> 0.56f
+                else -> 0.68f
             }
+            val playerHeight = base
+                .coerceAtMost((dm.heightPixels * limitRatio).toInt())
+                .coerceAtLeast(dp(150))
             playerHost.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, playerHeight)
             tabletSplitDivider?.visibility = View.GONE
             infoArea.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -6085,7 +6112,8 @@ class VideoDetailActivity : Activity() {
                                 gestureStartX > width * 2f / 3f -> 2 // volume
                                 else -> 0
                             }
-                            if (zone != 0) {
+                            val gestureEnabled = PlayerSettingsStore.gestureBrightnessVolume(this@VideoDetailActivity)
+                            if (zone != 0 && gestureEnabled) {
                                 adjustMode = zone
                                 adjustStartValue = if (zone == 1) {
                                     val b = window.attributes.screenBrightness
@@ -6094,6 +6122,8 @@ class VideoDetailActivity : Activity() {
                                     audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
                                 }
                                 showAdjust(zone, adjustStartValue)
+                            } else {
+                                gestureDetector.onTouchEvent(ev)
                             }
                         } else {
                             gestureDetector.onTouchEvent(ev)
@@ -6602,6 +6632,11 @@ class VideoDetailActivity : Activity() {
     }
 
     override fun onPause() {
+        // 画中画里用户已经离开页面，但视频要继续播，不能暂停、不能落历史。
+        if (isPipActive()) {
+            super.onPause()
+            return
+        }
         reportPlayHistory(status = 2)
         activityResumed = false
         handler.removeCallbacks(historyTick)
@@ -6618,6 +6653,11 @@ class VideoDetailActivity : Activity() {
     }
 
     override fun onStop() {
+        // 小窗播放期间保留播放器与渲染表面，否则画中画会黑屏。
+        if (isPipActive()) {
+            super.onStop()
+            return
+        }
         danmakuController?.onStop()
         if (::playerView.isInitialized) {
             val retained = exoPlayer
@@ -6647,6 +6687,97 @@ class VideoDetailActivity : Activity() {
             }
         }
         super.onStop()
+    }
+
+    /** 用户按 Home / 切到其他应用：正在播放时自动进入画中画。 */
+    override fun onUserLeaveHint() {
+        if (enterPipMode()) return
+        super.onUserLeaveHint()
+    }
+
+    /**
+     * 进入画中画。先把界面切成「只剩视频」，再请求进入，
+     * 否则系统抓到的窗口内容里还会带着详情/评论区（比例也会被拉成竖长条）。
+     */
+    private fun enterPipMode(): Boolean {
+        if (!PipHelper.isEnabled(this) || isPipActive() || !canEnterPip()) return false
+        pipActive = true
+        pipOnlyVideo()
+        val entered = PipHelper.enter(this, sampledVideoWidth, sampledVideoHeight)
+        if (!entered) {
+            pipActive = false
+            restoreFromPip()
+        } else {
+            // 个别 ROM 会「返回成功但没真正进小窗」：900ms 后仍未进入就还原界面，避免只剩视频。
+            handler.postDelayed({
+                if (!isInPictureInPictureMode) {
+                    pipActive = false
+                    restoreFromPip()
+                }
+            }, 900L)
+        }
+        return entered
+    }
+
+    /** 小窗形态：详情区、分栏线、控制层全部收起，播放器铺满整个窗口。 */
+    private fun pipOnlyVideo() {
+        if (!::page.isInitialized) return
+        page.orientation = LinearLayout.VERTICAL
+        if (::infoArea.isInitialized) infoArea.visibility = View.GONE
+        tabletSplitDivider?.visibility = View.GONE
+        if (::playerHost.isInitialized) {
+            playerHost.visibility = View.VISIBLE
+            playerHost.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        if (::controlOverlay.isInitialized) controlOverlay.visibility = View.GONE
+        controlsVisible = false
+        page.requestLayout()
+    }
+
+    /** 退出小窗：恢复详情区与正常上下/左右分栏。 */
+    private fun restoreFromPip() {
+        if (!::page.isInitialized) return
+        if (::infoArea.isInitialized) infoArea.visibility = View.VISIBLE
+        applyPageSplitLayout()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipActive = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            // 小窗只保留画面：收起控制层、弹幕设置与选集抽屉，避免小窗里出现半截面板。
+            controlsHideRunnable?.let { handler.removeCallbacks(it) }
+            if (::controlOverlay.isInitialized) {
+                controlOverlay.animate().cancel()
+                controlOverlay.visibility = View.GONE
+            }
+            controlsVisible = false
+            closeSeasonDrawer(immediate = true)
+            danmakuSettingsDrawer?.close(immediate = true)
+            pipOnlyVideo()
+            if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
+            if (userWantsPlayback && exoPlayer?.isPlaying != true) exoPlayer?.play()
+        } else {
+            if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
+            restoreFromPip()
+            if (::controlOverlay.isInitialized) showControls()
+        }
+    }
+
+    private fun isPipActive(): Boolean =
+        pipActive || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)
+
+    private fun canEnterPip(): Boolean {
+        val player = exoPlayer ?: return false
+        if (::playerError.isInitialized && playerError.visibility == View.VISIBLE) return false
+        if (player.playbackState == Player.STATE_IDLE) return false
+        return userWantsPlayback || player.isPlaying
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

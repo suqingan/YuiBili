@@ -59,6 +59,8 @@ internal object PlayerSettingsStore {
     private const val KEY_AUTO_PLAY_NEXT_DELAY = "auto_play_next_delay_seconds"
     private const val KEY_AUTO_PLAY_ON_SWITCH = "auto_play_on_video_switch"
     private const val KEY_CLIPBOARD_LINK = "clipboard_link_prompt"
+    private const val KEY_PICTURE_IN_PICTURE = "picture_in_picture_playback"
+    private const val KEY_GESTURE_ADJUST = "gesture_brightness_volume"
 
     /** 自动连播可选等待秒数。 */
     val AUTO_PLAY_NEXT_DELAY_OPTIONS: List<Int> = listOf(1, 2, 3, 4, 5)
@@ -193,6 +195,22 @@ internal object PlayerSettingsStore {
 
     fun setClipboardLinkPrompt(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_CLIPBOARD_LINK, enabled).apply()
+    }
+
+    /** 是否允许播放时进入画中画（小窗）。默认开启。 */
+    fun pictureInPicture(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PICTURE_IN_PICTURE, true)
+
+    fun setPictureInPicture(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PICTURE_IN_PICTURE, enabled).apply()
+    }
+
+    /** 播放页 / 直播间是否允许左右两侧上下滑调亮度与音量。默认开启。 */
+    fun gestureBrightnessVolume(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GESTURE_ADJUST, true)
+
+    fun setGestureBrightnessVolume(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GESTURE_ADJUST, enabled).apply()
     }
 
     /**

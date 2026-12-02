@@ -20,7 +20,9 @@
             android:name=".VideoDetailActivity"
             android:theme="@style/PlayerActivityTheme"
             android:exported="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|layoutDirection"
+            android:resizeableActivity="true" />
         <activity android:name=".SearchActivity"
             android:windowSoftInputMode="stateVisible|adjustResize" android:exported="false" />
         <activity
@@ -38,10 +40,13 @@
             android:name=".RelationListActivity"
             android:exported="false" />
         <activity
-            android:name=".CategoryFeedActivity"
+            android:name=".PgcListActivity"
             android:exported="false" />
         <activity
-            android:name=".PgcListActivity"
+            android:name=".BangumiFollowActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CacheManagerActivity"
             android:exported="false" />
         <activity
             android:name=".SpaceDynamicDetailActivity"
@@ -55,7 +60,9 @@
             android:name=".PgcDetailActivity"
             android:theme="@style/PlayerActivityTheme"
             android:exported="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|layoutDirection"
+            android:resizeableActivity="true" />
         <activity
             android:name=".CoverCropActivity"
             android:exported="false"
