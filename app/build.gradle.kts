@@ -11,8 +11,8 @@ android {
         applicationId = "com.yuilittle.bili"
         minSdk = 23
         targetSdk = 34
-        versionCode = 12000
-        versionName = "1.2.0"
+        versionCode = 12100
+        versionName = "1.2.1"
         manifestPlaceholders["appLabel"] = "YuiBiliX"
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -80,6 +80,9 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
+    // 直播部分房间（尤其竖屏/手游区）只给 HLS(.m3u8)：缺这个模块会让
+    // DefaultMediaSourceFactory 反射加载 HlsMediaSource 时抛 ClassNotFoundException 闪退。
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
     implementation("androidx.media3:media3-datasource:1.4.1")

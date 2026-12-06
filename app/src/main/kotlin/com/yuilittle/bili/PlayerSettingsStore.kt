@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.database.ContentObserver
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -246,6 +247,11 @@ internal object PlayerSettingsStore {
      * 避免全屏按钮把「锁定横屏/竖屏」设置覆盖掉。
      */
     fun applyPlaybackOrientation(activity: Activity) {
+        // 分屏 / 小窗里绝不主动锁定方向：Android 12 起应用在分屏中改横屏会被系统直接
+        // 拉出分屏变成整屏，用户侧表现就是「分屏进视频详情页被强制全屏」。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInMultiWindowMode) {
+            return
+        }
         watchSystemRotation(activity)
         activity.requestedOrientation = orientationValue(activity, orientation(activity))
     }

@@ -280,9 +280,8 @@ class SearchActivity : Activity() {
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                Gravity.CENTER
             ).apply {
-                topMargin = dp(42)
                 leftMargin = dp(Ds.Space.lg)
                 rightMargin = dp(Ds.Space.lg)
             }
@@ -581,7 +580,8 @@ class SearchActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         visibility = View.GONE
-        background = Ds.card(this@SearchActivity, COLOR_CARD, Ds.colors.lineSoft, Ds.Radius.card)
+        // 空态不再用整块卡片底色（视觉上像一条伪输入框），改为无底色的居中提示，
+        // 与离线缓存、追番列表等页面的空态保持同一套观感。
         setPadding(dp(Ds.Space.xl), dp(Ds.Space.lg), dp(Ds.Space.xl), dp(Ds.Space.lg))
 
         stateTitle = TextView(this@SearchActivity).apply {
@@ -2007,8 +2007,8 @@ class SearchActivity : Activity() {
                 text = "直播中"
                 textSize = 9f
                 typeface = Ds.body(true)
-                setTextColor(0xFFF04A5E.toInt())
-                background = Ds.pill(this@SearchActivity, 0x1FF04A5E)
+                setTextColor(Ds.colors.danger)
+                background = Ds.pill(this@SearchActivity, Ds.colors.dangerSoft)
                 setPadding(dp(6), dp(1), dp(6), dp(1))
                 includeFontPadding = false
             }, LinearLayout.LayoutParams(

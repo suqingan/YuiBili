@@ -23,7 +23,7 @@ import android.widget.TextView
  * 保证圆角、描边、阴影、16:10 封面渐变叠层（播放/弹幕/时长）、两行标题、UP 方标或次要元信息完全一致。
  */
 internal object VideoCardUi {
-    const val CARD_SPACING_DP = 5
+    const val CARD_SPACING_DP = 12
     const val CARD_SHADOW_INSET_DP = 2
     const val CARD_FOOTER_DP = 72
 
@@ -198,8 +198,13 @@ internal object VideoCardUi {
         val reasonBadge = TextView(context).apply {
             textSize = 10f
             typeface = Ds.body(true)
-            setTextColor(0xFFFF6633.toInt())
-            background = rounded(if (Theme.isDark) 0x2BFF6633 else 0x18FF6633, context.dp(4))
+            // 「推荐理由」标签统一取设计系统的警告色（琥珀），不再写死 0xFFFF6633
+            val reasonTint = Ds.colors.warning
+            setTextColor(reasonTint)
+            background = rounded(
+                (reasonTint and 0x00FFFFFF) or ((if (Theme.isDark) 0x2B else 0x18) shl 24),
+                context.dp(4)
+            )
             setPadding(context.dp(5), context.dp(1), context.dp(5), context.dp(1))
             includeFontPadding = false
             maxLines = 1

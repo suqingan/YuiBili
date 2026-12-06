@@ -334,29 +334,18 @@ class BangumiFollowActivity : Activity() {
                 thumbEdge = coverHeight.coerceAtLeast(dp(360))
             )
 
+            // 标题固定单行省略：进度已在封面上以角标呈现，下方不再重复一行，
+            // 保证同一行卡片高度完全一致（此前 2 行标题会把整行撑成参差不齐）。
             column.addView(TextView(this@BangumiFollowActivity).apply {
                 text = item.title
                 textSize = 12.5f
                 typeface = Ds.body(true)
                 setTextColor(COLOR_INK)
-                maxLines = 2
+                maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 includeFontPadding = false
-                setLineSpacing(dp(2).toFloat(), 1f)
-                setPadding(0, dp(6), 0, 0)
+                setPadding(0, dp(6), 0, dp(2))
             })
-            if (item.statusText.isNotBlank()) {
-                column.addView(TextView(this@BangumiFollowActivity).apply {
-                    text = item.statusText
-                    textSize = 10.5f
-                    typeface = Ds.body()
-                    setTextColor(Ds.colors.subtle)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    includeFontPadding = false
-                    setPadding(0, dp(3), 0, 0)
-                })
-            }
 
             column.setOnClickListener {
                 PgcDetailActivity.open(this@BangumiFollowActivity, item.seasonId)

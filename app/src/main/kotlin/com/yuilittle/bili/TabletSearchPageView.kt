@@ -858,8 +858,8 @@ internal class TabletSearchPageView(
                 text = "直播中"
                 textSize = 9f
                 typeface = Ds.body(true)
-                setTextColor(0xFFF04A5E.toInt())
-                background = Ds.pill(activity, 0x1FF04A5E)
+                setTextColor(Ds.colors.danger)
+                background = Ds.pill(activity, Ds.colors.dangerSoft)
                 setPadding(dp(6), dp(1), dp(6), dp(1))
                 includeFontPadding = false
             })

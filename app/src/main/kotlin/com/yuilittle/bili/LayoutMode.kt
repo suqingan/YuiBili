@@ -75,12 +75,18 @@ internal object LayoutMode {
 
     /**
      * 计算首页/搜索视频网格列数：
-     * - 手机端恒定 2 列；
-     * - 平板端横屏（可用宽 >= 720dp，如 1920px@336dpi 约 830dp）直接 4 列，竖屏 3 列。
+     * - 手机端竖屏恒定 2 列（大屏手机竖屏也不拆列，保持原有单列信息密度）；
+     * - 手机端横屏按可用宽度升到 3 / 4 列（否则 1080p 横屏仍按 2 列渲染，单卡被拉成近 500dp 的巨幅海报）；
+     * - 平板端横屏（可用宽 >= 720dp）4 列，竖屏 3 列。
      */
     fun gridColumns(context: Context, availableWidthPx: Int): Int {
-        if (!isTablet) return 2
         val widthDp = availableWidthPx / context.resources.displayMetrics.density
+        val landscape = context.resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (!isTablet) {
+            if (!landscape) return 2
+            return if (widthDp >= 900f) 4 else 3
+        }
         return when {
             widthDp >= 720f -> 4
             widthDp >= 520f -> 3

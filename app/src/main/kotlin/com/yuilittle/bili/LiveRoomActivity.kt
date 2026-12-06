@@ -20,7 +20,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -30,6 +33,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
@@ -60,6 +64,8 @@ class LiveRoomActivity : Activity() {
         private const val EXTRA_AREA = "live_area"
         private const val EXTRA_ONLINE = "live_online"
         private const val EXTRA_COVER = "live_cover"
+        private const val EXTRA_UID = "live_uid"
+        private const val EXTRA_FACE = "live_face"
 
         /** 手势模式：无 / 亮度（左半屏）/ 音量（右半屏）。 */
         private const val GESTURE_NONE = 0
@@ -76,6 +82,8 @@ class LiveRoomActivity : Activity() {
                     .putExtra(EXTRA_AREA, room.areaName)
                     .putExtra(EXTRA_ONLINE, room.online)
                     .putExtra(EXTRA_COVER, room.cover)
+                    .putExtra(EXTRA_UID, room.uid)
+                    .putExtra(EXTRA_FACE, room.face)
             )
         }
 
@@ -85,7 +93,9 @@ class LiveRoomActivity : Activity() {
             roomId: Long,
             title: String = "",
             owner: String = "",
-            cover: String = ""
+            cover: String = "",
+            uid: Long = 0L,
+            face: String = ""
         ) {
             if (roomId <= 0L) return
             context.startActivity(
@@ -94,6 +104,8 @@ class LiveRoomActivity : Activity() {
                     .putExtra(EXTRA_TITLE, title)
                     .putExtra(EXTRA_OWNER, owner)
                     .putExtra(EXTRA_COVER, cover)
+                    .putExtra(EXTRA_UID, uid)
+                    .putExtra(EXTRA_FACE, face)
             )
         }
     }
@@ -107,6 +119,16 @@ class LiveRoomActivity : Activity() {
     private var roomOwner = ""
     private var roomArea = ""
     private var roomOnline = 0L
+    private var roomUid = 0L
+    private var roomCover = ""
+    private var roomFace = ""
+
+    /** 推流源本身是竖屏（高 > 宽）。只有「竖屏源 + 手机竖屏」才切抖音式沉浸布局。 */
+    private var sourcePortrait = false
+    /** 当前是否处于抖音式竖屏沉浸布局。 */
+    private var immersive = false
+    private var following = false
+    private var followBusy = false
 
     // 视图
     private lateinit var root: FrameLayout
@@ -129,6 +151,21 @@ class LiveRoomActivity : Activity() {
     private lateinit var statusBox: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var statusAction: TextView
+
+    // 竖屏沉浸（抖音式）布局
+    private lateinit var bottomDock: LinearLayout
+    private lateinit var immersiveTopBar: LinearLayout
+    private lateinit var immersiveBottomBar: LinearLayout
+    private lateinit var immersiveChatScrim: LinearLayout
+    private lateinit var immersiveChatList: LinearLayout
+    private lateinit var immersiveAvatar: ImageView
+    private lateinit var immersiveName: TextView
+    private lateinit var immersiveMeta: TextView
+    private lateinit var followPill: TextView
+    private lateinit var immersivePlayPause: LivePlayPauseIcon
+    private lateinit var immersiveQualityBtn: TextView
+    private lateinit var immersiveDanmakuToggle: DanmakuUi.ToggleIconView
+    private lateinit var immersiveFullscreen: LiveFullscreenIcon
 
     // 播放状态
     private var player: ExoPlayer? = null
@@ -182,6 +219,9 @@ class LiveRoomActivity : Activity() {
     private val danmakuSettingsListener: (DanmakuSettingsStore.Snapshot) -> Unit = { snapshot ->
         danmakuOverlay.applySettings(snapshot)
         danmakuToggle.setDanmakuEnabled(snapshot.enabled)
+        if (::immersiveDanmakuToggle.isInitialized) {
+            immersiveDanmakuToggle.setDanmakuEnabled(snapshot.enabled)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -216,6 +256,9 @@ class LiveRoomActivity : Activity() {
         roomOwner = intent.getStringExtra(EXTRA_OWNER).orEmpty().ifBlank { "哔哩哔哩主播" }
         roomArea = intent.getStringExtra(EXTRA_AREA).orEmpty()
         roomOnline = intent.getLongExtra(EXTRA_ONLINE, 0L)
+        roomUid = intent.getLongExtra(EXTRA_UID, 0L)
+        roomCover = intent.getStringExtra(EXTRA_COVER).orEmpty()
+        roomFace = intent.getStringExtra(EXTRA_FACE).orEmpty()
     }
 
     // ─────────────────────────────────────────────────
@@ -248,7 +291,11 @@ class LiveRoomActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         buildTopBar()
+        bottomDock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         buildBottomBar()
+        buildImmersiveOverlay()
+        playerArea.addView(bottomDock, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         buildStatusBox()
         buildInfoBlock()
 
@@ -436,9 +483,355 @@ class LiveRoomActivity : Activity() {
         }
         bottomBar.addView(fullscreenIcon, LinearLayout.LayoutParams(dp(30), dp(30)))
 
-        playerArea.addView(bottomBar, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        bottomDock.addView(bottomBar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
+
+    /**
+     * 竖屏沉浸（抖音式）覆盖层：
+     * 顶部主播信息（头像/昵称/人气/关注/关闭）、左下滚动弹幕、底部操作条。
+     * 只在「竖屏推流源 + 设备竖屏」时显示，横屏源与横屏播放保持原布局。
+     */
+    private fun buildImmersiveOverlay() {
+        // ── 顶部：返回 + 头像 + 主播 + 关注 + 关闭 ──
+        immersiveTopBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(16))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xCC000000.toInt(), 0x00000000)
+            )
+            visibility = View.GONE
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = Ds.circle(0x40000000)
+            isClickable = true
+            contentDescription = "返回"
+            Ds.bindPressFeedback(this, 0.9f)
+            setOnClickListener { finish() }
+        }
+        immersiveTopBar.addView(back, LinearLayout.LayoutParams(dp(32), dp(32)))
+
+        val avatarBox = FrameLayout(this).apply {
+            background = Ds.circle(0x00000000, 0x66FFFFFF, dp(1).coerceAtLeast(1))
+            clipToOutline = false
+            setPadding(dp(1), dp(1), dp(1), dp(1))
+        }
+        immersiveAvatar = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = Ds.circle(0xFF2A2C33.toInt())
+            clipToOutline = true
+        }
+        avatarBox.addView(immersiveAvatar, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        immersiveTopBar.addView(avatarBox, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+            leftMargin = dp(8)
+        })
+
+        val nameBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, dp(6), 0)
+        }
+        immersiveName = TextView(this).apply {
+            text = roomOwner
+            textSize = 13f
+            typeface = Ds.body(true)
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(3f, 0f, 1f, 0x99000000.toInt())
+        }
+        nameBox.addView(immersiveName, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        immersiveMeta = TextView(this).apply {
+            text = buildImmersiveMeta()
+            textSize = 10.5f
+            typeface = Ds.body()
+            setTextColor(0xCCFFFFFF.toInt())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(3f, 0f, 1f, 0x99000000.toInt())
+        }
+        nameBox.addView(immersiveMeta, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(1)
+        })
+        immersiveTopBar.addView(nameBox, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        followPill = TextView(this).apply {
+            text = "关注"
+            textSize = 11.5f
+            typeface = Ds.body(true)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            background = Ds.pill(this@LiveRoomActivity, COLOR_ROSE)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            isClickable = true
+            Ds.bindPressFeedback(this, 0.94f)
+            setOnClickListener { toggleFollow() }
+            visibility = if (roomUid > 0L) View.VISIBLE else View.GONE
+        }
+        immersiveTopBar.addView(followPill, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val close = TextView(this).apply {
+            text = "×"
+            textSize = 20f
+            typeface = Ds.body(true)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            background = Ds.circle(0x40000000)
+            isClickable = true
+            contentDescription = "关闭直播间"
+            Ds.bindPressFeedback(this, 0.9f)
+            setOnClickListener { finish() }
+        }
+        immersiveTopBar.addView(close, LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+            leftMargin = dp(8)
+        })
+
+        playerArea.addView(immersiveTopBar, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+
+        // ── 左下：滚动弹幕（半透明，不挡操作） ──
+        immersiveChatList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            clipChildren = false
+            isClickable = false
+            isFocusable = false
+        }
+        immersiveChatScrim = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            setPadding(dp(14), dp(12), dp(72), dp(6))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x00000000, 0x66000000.toInt())
+            )
+            isClickable = false
+            isFocusable = false
+            visibility = View.GONE
+        }
+        immersiveChatScrim.addView(immersiveChatList, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        playerArea.addView(immersiveChatScrim, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, dp(196), Gravity.BOTTOM).apply {
+            bottomMargin = dp(78)
+        })
+
+        // ── 底部：播放/暂停 + 弹幕列表 + 画质 + 弹幕开关 + 转横屏 ──
+        immersiveBottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(9), dp(10), dp(10))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xD9000000.toInt(), 0x00000000)
+            )
+            visibility = View.GONE
+        }
+        immersivePlayPause = LivePlayPauseIcon(this).apply {
+            isClickable = true
+            contentDescription = "暂停"
+            Ds.bindPressFeedback(this, 0.88f)
+            setOnClickListener {
+                val exo = player ?: return@setOnClickListener
+                if (exo.isPlaying) exo.pause() else exo.play()
+                showControlsBriefly()
+            }
+        }
+        immersiveBottomBar.addView(immersivePlayPause, LinearLayout.LayoutParams(dp(30), dp(30)))
+
+        val danmakuPill = TextView(this).apply {
+            text = "弹幕列表 · 点击查看"
+            textSize = 11.5f
+            typeface = Ds.body(true)
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = false
+            setTextColor(0xE6FFFFFF.toInt())
+            background = Ds.pill(this@LiveRoomActivity, 0x33FFFFFF, 0x2EFFFFFF)
+            setPadding(dp(13), dp(7), dp(13), dp(7))
+            isClickable = true
+            Ds.bindPressFeedback(this, 0.94f)
+            setOnClickListener {
+                chatListVisible = true
+                applyLayout()
+                showControlsBriefly()
+            }
+        }
+        immersiveBottomBar.addView(danmakuPill, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(8)
+            rightMargin = dp(8)
+        })
+
+        immersiveQualityBtn = TextView(this).apply {
+            text = "画质"
+            textSize = 11f
+            typeface = Ds.body(true)
+            gravity = Gravity.CENTER
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            background = Ds.pill(this@LiveRoomActivity, 0x33000000, 0x2EFFFFFF)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            isClickable = true
+            Ds.bindPressFeedback(this, 0.90f)
+            setOnClickListener { showQualityMenu() }
+        }
+        immersiveBottomBar.addView(immersiveQualityBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(26)).apply { rightMargin = dp(8) })
+
+        immersiveDanmakuToggle = DanmakuUi.ToggleIconView(this, onDarkPlayer = true).apply {
+            isClickable = true
+            setDanmakuEnabled(DanmakuSettingsStore.snapshot().enabled)
+            Ds.bindPressFeedback(this, 0.88f)
+            setOnClickListener {
+                val next = DanmakuSettingsStore.toggleEnabled()
+                toast(if (next.enabled) "弹幕已开启" else "弹幕已关闭")
+                showControlsBriefly()
+            }
+        }
+        immersiveBottomBar.addView(immersiveDanmakuToggle, LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+            rightMargin = dp(6)
+        })
+
+        immersiveFullscreen = LiveFullscreenIcon(this).apply {
+            isClickable = true
+            contentDescription = "切换全屏"
+            Ds.bindPressFeedback(this, 0.88f)
+            setOnClickListener { toggleFullscreen() }
+        }
+        immersiveBottomBar.addView(immersiveFullscreen, LinearLayout.LayoutParams(dp(28), dp(28)))
+
+        bottomDock.addView(immersiveBottomBar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // 顶部状态栏/挖孔高度交给 insets 处理，避免头像被时间电量压住。
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val topInset: Int
+            val bottomInset: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                topInset = insets.getInsets(WindowInsets.Type.statusBars()).top
+                bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                topInset = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottomInset = insets.systemWindowInsetBottom
+            }
+            if (immersive) {
+                immersiveTopBar.setPadding(dp(8), dp(8) + topInset, dp(8), dp(16))
+                immersiveBottomBar.setPadding(dp(10), dp(9), dp(10), dp(10) + bottomInset)
+            } else {
+                immersiveTopBar.setPadding(dp(8), dp(8), dp(8), dp(16))
+                immersiveBottomBar.setPadding(dp(10), dp(9), dp(10), dp(10))
+            }
+            insets
+        }
+
+        loadImmersiveAvatar()
+        applyFollowState()
+    }
+
+    private fun buildImmersiveMeta(): String {
+        val parts = ArrayList<String>(2)
+        if (roomOnline > 0L) parts += "${formatCount(roomOnline)} 人气"
+        if (roomArea.isNotBlank()) parts += roomArea
+        return if (parts.isEmpty()) "直播中" else parts.joinToString(" · ")
+    }
+
+    private fun loadImmersiveAvatar() {
+        val url = roomFace.ifBlank { roomCover }
+        if (url.isBlank()) return
+        CoverLoader.load(immersiveAvatar, url, thumbEdge = dp(120))
+    }
+
+    /** 关注按钮的视觉状态（乐观更新由 [toggleFollow] 负责）。 */
+    private fun applyFollowState() {
+        if (!::followPill.isInitialized) return
+        followPill.text = if (following) "已关注" else "关注"
+        followPill.setTextColor(if (following) 0xCCFFFFFF.toInt() else Color.WHITE)
+        followPill.background = Ds.pill(
+            this,
+            if (following) 0x33FFFFFF else COLOR_ROSE,
+            if (following) 0x33FFFFFF else null
+        )
+    }
+
+    private fun toggleFollow() {
+        if (roomUid <= 0L || followBusy) return
+        if (!BiliSessionStore.isLoggedIn()) {
+            toast("登录后才能关注主播")
+            return
+        }
+        followBusy = true
+        val target = !following
+        following = target
+        applyFollowState()
+        BiliApi.modifyRelation(roomUid, target) { ok, error ->
+            followBusy = false
+            if (isFinishing || isDestroyed) return@modifyRelation
+            if (!ok) {
+                following = !target
+                applyFollowState()
+                toast(error ?: "关注失败，请稍后再试")
+            } else {
+                toast(if (target) "已关注主播" else "已取消关注")
+            }
+        }
+    }
+
+    /** 竖屏沉浸时把弹幕同步到左下角滚动列表，最多保留 7 条，新的淡入。 */
+    private fun appendImmersiveChat(item: LiveDanmaku) {
+        if (!immersive || !::immersiveChatList.isInitialized) return
+        val row = TextView(this).apply {
+            textSize = 12f
+            typeface = Ds.body()
+            includeFontPadding = false
+            setLineSpacing(dp(2).toFloat(), 1f)
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
+            val builder = SpannableStringBuilder()
+            val name = item.user.ifBlank { "匿名用户" }
+            builder.append(name)
+            builder.append("  ")
+            builder.setSpan(
+                ForegroundColorSpan(if (item.isAdmin) 0xFFFF8FB0.toInt() else 0xFF8FC4F5.toInt()),
+                0, name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            val bodyStart = builder.length
+            builder.append(item.text)
+            builder.setSpan(
+                ForegroundColorSpan(0xFFFFFFFF.toInt()),
+                bodyStart, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            text = builder
+            alpha = 0f
+            translationY = dp(6).toFloat()
+        }
+        immersiveChatList.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(3)
+        })
+        row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+        while (immersiveChatList.childCount > 7) immersiveChatList.removeViewAt(0)
+        if (!chatListVisible) immersiveChatScrim.visibility = View.VISIBLE
+    }
+
+    /** 控制栏显隐：竖屏沉浸时作用于沉浸覆盖层，其余模式保持原顶部/底部控制条。 */
+    private fun chromeTop(): View = if (immersive) immersiveTopBar else topBar
+    private fun chromeBottom(): View = if (immersive) immersiveBottomBar else bottomBar
 
     private fun buildStatusBox() {
         statusBox = LinearLayout(this).apply {
@@ -533,6 +926,8 @@ class LiveRoomActivity : Activity() {
         val config = resources.configuration
         val nextLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
         isLandscape = nextLandscape
+        // 只有竖屏推流源 + 设备竖屏才切抖音式沉浸；横屏源继续保持原「上播放器下弹幕」布局。
+        immersive = !nextLandscape && sourcePortrait
 
         val dm = resources.displayMetrics
         val screenW = dm.widthPixels
@@ -545,6 +940,7 @@ class LiveRoomActivity : Activity() {
 
         if (nextLandscape) {
             // 全屏默认是纯直播画面；打开「弹幕列表」后才在右侧 1/3 叠半透明弹幕面板。
+            playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             root.addView(playerArea, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             if (chatListVisible) {
@@ -562,7 +958,39 @@ class LiveRoomActivity : Activity() {
             }
             danmakuOverlay.setFullscreenMode(true)
             hideSystemBars()
+        } else if (immersive) {
+            // 抖音式竖屏：画面等比铺满整屏（中心裁切），信息与弹幕全部叠在画面上。
+            playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            root.addView(playerArea, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            if (chatListVisible) {
+                chatPanel.setTranslucent(true)
+                root.addView(chatPanel, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    (screenH * 0.52f).toInt(),
+                    Gravity.BOTTOM
+                ).apply {
+                    bottomMargin = dp(76)
+                })
+            } else {
+                chatPanel.setTranslucent(false)
+            }
+            danmakuOverlay.setFullscreenMode(true)
+            setImmersiveBars()
+            immersiveChatScrim.visibility =
+                if (immersiveChatList.childCount > 0 && !chatListVisible) View.VISIBLE else View.GONE
+            // 顶部信息条要避开状态栏：等控制条完成布局后按实际高度调整弹幕层位置。
+            bottomDock.post {
+                if (isFinishing || isDestroyed || !immersive) return@post
+                val lp = immersiveChatScrim.layoutParams as? FrameLayout.LayoutParams ?: return@post
+                val target = bottomDock.height + dp(4)
+                if (lp.bottomMargin != target) {
+                    lp.bottomMargin = target
+                    immersiveChatScrim.layoutParams = lp
+                }
+            }
         } else {
+            playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             val column = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(Color.BLACK)
@@ -584,12 +1012,56 @@ class LiveRoomActivity : Activity() {
             showSystemBars()
         }
 
+        // 沉浸覆盖层显隐与普通控制条互斥。
+        topBar.visibility = if (immersive) View.GONE else View.VISIBLE
+        bottomBar.visibility = if (immersive) View.GONE else View.VISIBLE
+        topBar.alpha = 1f
+        bottomBar.alpha = 1f
+        if (::immersiveTopBar.isInitialized) {
+            immersiveTopBar.visibility = if (immersive) View.VISIBLE else View.GONE
+            immersiveTopBar.alpha = if (immersive) 1f else 1f
+            immersiveBottomBar.visibility = if (immersive) View.VISIBLE else View.GONE
+            immersiveBottomBar.alpha = 1f
+            immersiveChatScrim.visibility =
+                if (immersive && immersiveChatList.childCount > 0 && !chatListVisible) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+            controlsVisible = true
+        }
+
         fullscreenIcon.setFullscreen(nextLandscape)
+        immersiveFullscreen.setFullscreen(false)
         danmakuListBtn.visibility = if (nextLandscape) View.VISIBLE else View.GONE
         danmakuListBtn.text = if (chatListVisible) "隐藏弹幕" else "弹幕列表"
         // 竖屏时标题在播放区下方展示，顶部栏不再重复，只保留返回与人气。
         barTitle.text = if (nextLandscape) roomTitle else ""
+        immersiveQualityBtn.text = qualityBtn.text
         danmakuOverlay.syncClock(liveNowMs(), player?.isPlaying == true, 1f)
+    }
+
+    /** 沉浸式系统栏：透明状态栏 + 内容延伸到系统栏下方（与抖音一致）。 */
+    private fun setImmersiveBars() {
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        val decor = window.decorView
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            decor.windowInsetsController?.apply {
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                show(WindowInsets.Type.statusBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            decor.systemUiVisibility = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        }
     }
 
     // ─────────────────────────────────────────────────
@@ -622,12 +1094,25 @@ class LiveRoomActivity : Activity() {
                 window.decorView.keepScreenOn = isPlaying
                 playPauseIcon.setPlaying(isPlaying)
                 playPauseIcon.contentDescription = if (isPlaying) "暂停" else "播放"
+                if (::immersivePlayPause.isInitialized) {
+                    immersivePlayPause.setPlaying(isPlaying)
+                    immersivePlayPause.contentDescription = if (isPlaying) "暂停" else "播放"
+                }
                 if (isPlaying) {
                     scheduleHideControls()
                 } else {
                     handler.removeCallbacks(hideControlsTask)
                     setControlsVisible(true)
                 }
+            }
+
+            /** 推流源本身是竖屏时才启用抖音式沉浸布局（横屏源保持原样）。 */
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width <= 0 || videoSize.height <= 0) return
+                val portrait = videoSize.height > videoSize.width
+                if (portrait == sourcePortrait) return
+                sourcePortrait = portrait
+                if (!isFinishing && !isDestroyed) applyLayout()
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -665,6 +1150,7 @@ class LiveRoomActivity : Activity() {
             playInfo = info
             qualityQn = info.qn
             qualityBtn.text = info.qualityLabel
+            if (::immersiveQualityBtn.isInitialized) immersiveQualityBtn.text = info.qualityLabel
             if (fromQualityChange && info.qn != info.requestedQn) {
                 unavailableQn += info.requestedQn
                 toast("当前仅可观看 ${info.qualityLabel}")
@@ -678,10 +1164,30 @@ class LiveRoomActivity : Activity() {
 
     private fun playCurrent() {
         val exo = player ?: return
-        val url = playUrls.getOrNull(playIndex) ?: return
+        val url = playUrls.getOrNull(playIndex) ?: run {
+            showError("直播流连接失败，请稍后重试")
+            return
+        }
         showStatus("正在缓冲…", actionVisible = false)
-        exo.setMediaItem(MediaItem.fromUri(url))
-        exo.prepare()
+        // setMediaItem 会在内部按后缀/Content-Type 反射挑选 MediaSource 工厂，
+        // 缺少对应模块时同步抛 IllegalStateException（旧版本 HLS 房间即因此闪退），
+        // 这里兜底：换下一个可用线路，全部失败则回到列表而不是整个进程崩掉。
+        val ok = try {
+            exo.setMediaItem(MediaItem.fromUri(url))
+            exo.prepare()
+            true
+        } catch (t: Throwable) {
+            false
+        }
+        if (!ok) {
+            if (playIndex + 1 < playUrls.size) {
+                playIndex++
+                playCurrent()
+            } else {
+                showError("当前线路无法播放，请切换画质或稍后重试")
+            }
+            return
+        }
         exo.playWhenReady = true
     }
 
@@ -702,6 +1208,7 @@ class LiveRoomActivity : Activity() {
 
     private fun onDanmakuReceived(item: LiveDanmaku) {
         chatPanel.addDanmaku(item)
+        appendImmersiveChat(item)
         val snapshot = DanmakuSettingsStore.snapshot()
         if (!snapshot.enabled) return
 
@@ -756,19 +1263,26 @@ class LiveRoomActivity : Activity() {
         }
         controlsVisible = visible
         handler.removeCallbacks(hideControlsTask)
+        val topChrome = chromeTop()
+        val bottomChrome = chromeBottom()
         if (visible) {
-            topBar.visibility = View.VISIBLE
-            bottomBar.visibility = View.VISIBLE
-            topBar.animate().alpha(1f).setDuration(150).start()
-            bottomBar.animate().alpha(1f).setDuration(150).start()
+            topChrome.visibility = View.VISIBLE
+            bottomChrome.visibility = View.VISIBLE
+            topChrome.animate().alpha(1f).setDuration(150).start()
+            bottomChrome.animate().alpha(1f).setDuration(150).start()
             scheduleHideControls()
         } else {
-            topBar.animate().alpha(0f).setDuration(200)
-                .withEndAction { if (!controlsVisible) topBar.visibility = View.INVISIBLE }
+            topChrome.animate().alpha(0f).setDuration(200)
+                .withEndAction { if (!controlsVisible) topChrome.visibility = View.INVISIBLE }
                 .start()
-            bottomBar.animate().alpha(0f).setDuration(200)
-                .withEndAction { if (!controlsVisible) bottomBar.visibility = View.INVISIBLE }
+            bottomChrome.animate().alpha(0f).setDuration(200)
+                .withEndAction { if (!controlsVisible) bottomChrome.visibility = View.INVISIBLE }
                 .start()
+        }
+        // 沉浸模式下控制条隐藏时，左下弹幕保持可见（抖音也是常驻显示）。
+        if (::immersiveChatScrim.isInitialized && immersive) {
+            immersiveChatScrim.visibility =
+                if (immersiveChatList.childCount > 0 && !chatListVisible) View.VISIBLE else View.GONE
         }
     }
 
@@ -950,6 +1464,7 @@ class LiveRoomActivity : Activity() {
                         PlayerSettingsStore.setLiveQuality(this@LiveRoomActivity, quality.qn)
                         qualityQn = quality.qn
                         qualityBtn.text = quality.label
+                        if (::immersiveQualityBtn.isInitialized) immersiveQualityBtn.text = quality.label
                         // 接口本次已下发的档位直接用它的地址，切档立即生效且不再等一次网络往返。
                         val cached = info.streamsByQn[quality.qn]
                         if (!cached.isNullOrEmpty()) {
@@ -973,13 +1488,13 @@ class LiveRoomActivity : Activity() {
                 text = quality.label
                 textSize = 13f
                 typeface = Ds.body(selected)
-                setTextColor(if (selected) 0xFFF27D9E.toInt() else Color.WHITE)
+                setTextColor(if (selected) COLOR_ROSE else Color.WHITE)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             if (selected) {
                 row.addView(TextView(this).apply {
                     text = "当前"
                     textSize = 10.5f
-                    setTextColor(0xFFF27D9E.toInt())
+                    setTextColor(COLOR_ROSE)
                 })
             }
             menu.addView(row, LinearLayout.LayoutParams(dp(150), dp(38)).apply {
@@ -1047,7 +1562,7 @@ class LiveRoomActivity : Activity() {
             textSize = 12f
             typeface = Ds.body(true)
             gravity = Gravity.CENTER
-            setTextColor(0xFFF27D9E.toInt())
+            setTextColor(COLOR_ROSE)
             setPadding(dp(10), dp(4), dp(10), dp(4))
             isClickable = true
             Ds.bindPressFeedback(this, 0.92f)
@@ -1064,9 +1579,9 @@ class LiveRoomActivity : Activity() {
         fun styleChip(chip: TextView, active: Boolean) {
             if (active) {
                 chip.background = Ds.card(
-                    this, fill = 0x33F27D9E, border = 0xFFF27D9E.toInt(), radiusDp = Ds.Radius.chip
+                    this, fill = COLOR_ROSE_SOFT, border = COLOR_ROSE, radiusDp = Ds.Radius.chip
                 )
-                chip.setTextColor(0xFFF7A0B8.toInt())
+                chip.setTextColor(COLOR_ROSE)
             } else {
                 chip.background = Ds.card(
                     this, fill = 0x16FFFFFF, border = 0x24FFFFFF, radiusDp = Ds.Radius.chip
@@ -1198,9 +1713,12 @@ class LiveRoomActivity : Activity() {
         val decor = window.decorView
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.setDecorFitsSystemWindows(true)
             decor.windowInsetsController?.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            @Suppress("DEPRECATION")
+            decor.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         }
         Theme.applySystemBars(this, lightContent = true)
     }
@@ -1210,7 +1728,11 @@ class LiveRoomActivity : Activity() {
         handler.post {
             if (isFinishing || isDestroyed) return@post
             applyLayout()
-            if (isLandscape) hideSystemBars() else showSystemBars()
+            when {
+                isLandscape -> hideSystemBars()
+                immersive -> setImmersiveBars()
+                else -> showSystemBars()
+            }
         }
     }
 

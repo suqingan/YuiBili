@@ -70,7 +70,7 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
     init {
         orientation = VERTICAL
         setBackgroundColor(COLOR_BACKGROUND)
-        val sidePad = dp(if (isTabletLayout) 14 else CARD_SPACING_DP)
+        val sidePad = dp(16)
         setPadding(sidePad, dp(if (isTabletLayout) 8 else Ds.Space.sm), sidePad, 0)
         clipChildren = false
         clipToPadding = false

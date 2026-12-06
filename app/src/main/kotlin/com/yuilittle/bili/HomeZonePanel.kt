@@ -41,7 +41,7 @@ internal class HomeZonePanel(context: Context) : FrameLayout(context) {
         }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(10), dp(4), dp(96))
+            setPadding(0, dp(10), 0, dp(96))
         }
 
         column.addView(TextView(context).apply {
@@ -217,7 +217,7 @@ internal class HomeZonePanel(context: Context) : FrameLayout(context) {
     }
 
     private companion object {
-        private const val CARD_GAP_DP = 10
+        private const val CARD_GAP_DP = 12
         private const val CARD_HEIGHT_DP = 116
 
         /** 六大分区：名称、副标题、图标、PGC season_type、主题色。 */

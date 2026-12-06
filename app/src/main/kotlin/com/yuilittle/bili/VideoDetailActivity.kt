@@ -436,6 +436,8 @@ class VideoDetailActivity : Activity() {
         // 视频播放页顶部紧邻黑色视频窗口，状态栏固定纯黑配白色图标，底栏跟随主题色
         applyPlayerSystemBars()
         PlayerSettingsStore.applyPlaybackOrientation(this)
+        // 画中画小窗的系统菜单按钮回到本页处理。
+        PipActionBus.handler = pipActionHandler
 
         activityRoot = FrameLayout(this).apply { setBackgroundColor(COLOR_BACKGROUND) }
         page = LinearLayout(this).apply {
@@ -4645,6 +4647,7 @@ class VideoDetailActivity : Activity() {
                     if (activityResumed) showControls()
                 }
                 updatePlaybackProgress()
+                syncPipActions()
             }
 
             override fun onRenderedFirstFrame() {
@@ -5411,6 +5414,8 @@ class VideoDetailActivity : Activity() {
     private fun maybeAutoFullscreenOnEntry() {
         if (autoFullscreenEntryChecked || isFullscreen || fsTransitioning) return
         if (!::fullscreenContainer.isInitialized || !::playerHost.isInitialized) return
+        // 分屏 / 自由窗口下不自动全屏：既不该抢走另一半屏幕，也不该把窗口拉成整屏。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode) return
         if (!PlayerSettingsStore.landscapeAutoFullscreen(this)) return
         if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return
         autoFullscreenEntryChecked = true
@@ -6703,7 +6708,7 @@ class VideoDetailActivity : Activity() {
         if (!PipHelper.isEnabled(this) || isPipActive() || !canEnterPip()) return false
         pipActive = true
         pipOnlyVideo()
-        val entered = PipHelper.enter(this, sampledVideoWidth, sampledVideoHeight)
+        val entered = PipHelper.enter(this, sampledVideoWidth, sampledVideoHeight, exoPlayer?.isPlaying == true)
         if (!entered) {
             pipActive = false
             restoreFromPip()
@@ -6763,6 +6768,7 @@ class VideoDetailActivity : Activity() {
             pipOnlyVideo()
             if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
             if (userWantsPlayback && exoPlayer?.isPlaying != true) exoPlayer?.play()
+            syncPipActions()
         } else {
             if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
             restoreFromPip()
@@ -6772,6 +6778,47 @@ class VideoDetailActivity : Activity() {
 
     private fun isPipActive(): Boolean =
         pipActive || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)
+
+    /**
+     * 小窗里的系统菜单按钮（播放/暂停、快进 10 秒、关闭）。
+     * 小窗画面收不到普通点击，只能靠这几个动作让用户真正「操作」。
+     */
+    private val pipActionHandler: (String) -> Unit = { action ->
+        runOnUiThread { handlePipAction(action) }
+    }
+
+    private fun handlePipAction(action: String) {
+        val player = exoPlayer ?: return
+        when (action) {
+            PipActionBus.ACTION_TOGGLE_PLAY -> {
+                if (player.isPlaying) {
+                    userWantsPlayback = false
+                    player.pause()
+                } else {
+                    userWantsPlayback = true
+                    player.play()
+                }
+                syncPipActions()
+            }
+            PipActionBus.ACTION_FORWARD -> {
+                val duration = player.duration
+                val target = player.currentPosition + 10_000L
+                player.seekTo(if (duration > 0L) target.coerceAtMost(duration - 500L) else target)
+                if (!player.isPlaying) {
+                    userWantsPlayback = true
+                    player.play()
+                }
+                syncPipActions()
+            }
+            PipActionBus.ACTION_CLOSE -> finish()
+        }
+    }
+
+    /** 刷新小窗菜单里的「播放 / 暂停」图标。 */
+    private fun syncPipActions() {
+        if (!isPipActive()) return
+        PipHelper.update(this, sampledVideoWidth, sampledVideoHeight, exoPlayer?.isPlaying == true)
+    }
 
     private fun canEnterPip(): Boolean {
         val player = exoPlayer ?: return false
@@ -6794,6 +6841,7 @@ class VideoDetailActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (PipActionBus.handler === pipActionHandler) PipActionBus.handler = null
         commentPrefetchHandle?.cancel()
         commentPrefetchHandle = null
         DanmakuSettingsStore.removeListener(danmakuUiSettingsListener)

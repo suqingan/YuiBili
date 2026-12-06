@@ -51,17 +51,19 @@ internal class LiveFeedPanel(context: Context) : FrameLayout(context) {
     private var lastOpenAt = 0L
     private var lastOpenPosition = -1
 
+    // 列数复用全局网格规则：手机竖屏 2 列、横屏 3~4 列、平板 4 列，
+    // 避免横屏时直播卡片被拉成半屏巨幅（与首页视频流保持一致）。
     private val columns: Int
-        get() = if (LayoutMode.isTablet) 4 else 2
+        get() = LayoutMode.gridColumns(context, resources.displayMetrics.widthPixels)
 
     init {
         setBackgroundColor(COLOR_BACKGROUND)
         grid.apply {
             numColumns = columns
             stretchMode = GridView.NO_STRETCH
-            verticalSpacing = dp(10)
-            horizontalSpacing = dp(8)
-            setPadding(dp(6), dp(4), dp(6), dp(16))
+            verticalSpacing = dp(12)
+            horizontalSpacing = dp(12)
+            setPadding(0, dp(4), 0, dp(16))
             clipToPadding = false
             isVerticalScrollBarEnabled = false
             adapter = this@LiveFeedPanel.adapter
@@ -130,7 +132,7 @@ internal class LiveFeedPanel(context: Context) : FrameLayout(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0) return
-        val available = w - dp(12) - dp(8) * (columns - 1)
+        val available = w - dp(12) * (columns - 1)
         val nextItemWidth = (available / columns).coerceAtLeast(dp(120))
         if (nextItemWidth != itemWidth) {
             itemWidth = nextItemWidth
@@ -269,7 +271,8 @@ internal class LiveFeedPanel(context: Context) : FrameLayout(context) {
         }
         val cover = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(COLOR_SURFACE)
+            // 未加载出封面时用统一的封面底板色，避免出现纯黑空洞
+            setBackgroundColor(COLOR_COVER)
         }
         coverWrap.addView(cover, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))

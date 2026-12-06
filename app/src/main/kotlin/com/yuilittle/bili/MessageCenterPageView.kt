@@ -73,9 +73,9 @@ internal class MessageCenterPageView(
         }
         entryRow.addView(buildEntry(MessageKind.REPLY, "@", "回复与@", COLOR_ROSE),
             LinearLayout.LayoutParams(0, dp(84), 1f))
-        entryRow.addView(buildEntry(MessageKind.LIKE, "赞", "收到喜欢", 0xFF5AA9FF.toInt()),
+        entryRow.addView(buildEntry(MessageKind.LIKE, "赞", "收到喜欢", Ds.colors.cold),
             LinearLayout.LayoutParams(0, dp(84), 1f).apply { leftMargin = dp(10) })
-        entryRow.addView(buildEntry(MessageKind.FAN, "粉", "新增粉丝", 0xFF35C7A0.toInt()),
+        entryRow.addView(buildEntry(MessageKind.FAN, "粉", "新增粉丝", Ds.colors.success),
             LinearLayout.LayoutParams(0, dp(84), 1f).apply { leftMargin = dp(10) })
         root.addView(entryRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,

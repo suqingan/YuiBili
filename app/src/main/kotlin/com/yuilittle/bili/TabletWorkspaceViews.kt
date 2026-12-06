@@ -454,7 +454,7 @@ internal class TabletFavoritesPageView(
                             }
                         }
                     }
-                    row.addView(card, LinearLayout.LayoutParams(cardW, cardH).apply {
+                    row.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply {
                         if (c < cols - 1) rightMargin = dp(VideoCardUi.CARD_SPACING_DP)
                     })
                     list.add(card.tag as VideoCardUi.Holder)
@@ -508,8 +508,17 @@ internal class TabletHistoryPageView(
     private var loadedOnce = false
     private var gen = 0
 
+    /**
+     * 可用宽度：只有真正带左侧栏的平板工作台才扣掉栏宽。
+     * 手机模式（8 寸平板未开「外观适配-平板端」时走这条）如果也扣栏宽，
+     * 会少算一列并在右侧留出一条命中不了的空白。
+     */
     private val availableWidthPx: Int
-        get() = (resources.displayMetrics.widthPixels - dp(TabletRailNav.RAIL_WIDTH_DP + 36)).coerceAtLeast(dp(480))
+        get() {
+            val screenW = resources.displayMetrics.widthPixels
+            val chrome = if (LayoutMode.isTablet) TabletRailNav.RAIL_WIDTH_DP + 36 else 36
+            return (screenW - dp(chrome)).coerceAtLeast(dp(320))
+        }
     private val cols: Int
         get() = LayoutMode.gridColumns(activity, availableWidthPx)
 
@@ -707,7 +716,7 @@ internal class TabletHistoryPageView(
                             }
                         }
                     }
-                    row.addView(card, LinearLayout.LayoutParams(cardW, cardH).apply {
+                    row.addView(card, LinearLayout.LayoutParams(0, cardH, 1f).apply {
                         if (c < cols - 1) rightMargin = dp(VideoCardUi.CARD_SPACING_DP)
                     })
                     list.add(card.tag as VideoCardUi.Holder)

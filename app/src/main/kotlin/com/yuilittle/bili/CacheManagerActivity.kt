@@ -16,7 +16,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -58,6 +57,9 @@ class CacheManagerActivity : Activity() {
     private var imageBytes = 0L
     private var emoteBytes = 0L
     private var tempBytes = 0L
+
+    /** 统计代次：连续点「刷新」时只让最后一次扫描结果落地，避免旧线程回写覆盖新数据。 */
+    private var scanGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -175,8 +177,10 @@ class CacheManagerActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         barDownload.setBackgroundColor(COLOR_ROSE)
-        barImage.setBackgroundColor(0xFF9C8CFF.toInt())
-        barTemp.setBackgroundColor(0xFF7FC7B8.toInt())
+        // 配色回归设计系统：下载=品牌粉、图片=冷蓝、临时=薄荷绿，
+        // 不再使用体系外的紫/青，避免与其它页面撞色。
+        barImage.setBackgroundColor(Ds.colors.cold)
+        barTemp.setBackgroundColor(Ds.colors.success)
         card.addView(barHost, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(8)
         ))
@@ -186,8 +190,8 @@ class CacheManagerActivity : Activity() {
             setPadding(0, dp(12), 0, 0)
         }
         legendDownload = legendItem(legend, "下载", COLOR_ROSE)
-        legendImage = legendItem(legend, "图片", 0xFF9C8CFF.toInt())
-        legendTemp = legendItem(legend, "临时", 0xFF7FC7B8.toInt())
+        legendImage = legendItem(legend, "图片", Ds.colors.cold)
+        legendTemp = legendItem(legend, "临时", Ds.colors.success)
         card.addView(legend, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
@@ -373,6 +377,7 @@ class CacheManagerActivity : Activity() {
 
     private fun refreshSizes() {
         totalText.text = "计算中…"
+        val generation = ++scanGeneration
         thread(name = "cache-size") {
             val downloadDir = File(filesDir, "downloads")
             val download = sizeOf(downloadDir)
@@ -381,6 +386,7 @@ class CacheManagerActivity : Activity() {
             val cacheTotal = sizeOf(cacheDir)
             val temp = (cacheTotal - image - emote).coerceAtLeast(0L)
             handler.post {
+                if (generation != scanGeneration) return@post
                 if (isFinishing || isDestroyed) return@post
                 downloading = download
                 imageBytes = image
@@ -393,14 +399,14 @@ class CacheManagerActivity : Activity() {
 
     private fun renderSizes() {
         val total = downloading + imageBytes + emoteBytes + tempBytes
-        totalText.text = formatBytes(total)
-        rowDownloadValue.text = formatBytes(downloading)
-        rowImageValue.text = formatBytes(imageBytes)
-        rowEmoteValue.text = formatBytes(emoteBytes)
-        rowTempValue.text = formatBytes(tempBytes)
-        legendDownload.text = "下载 ${formatBytes(downloading)}"
-        legendImage.text = "图片 ${formatBytes(imageBytes + emoteBytes)}"
-        legendTemp.text = "临时 ${formatBytes(tempBytes)}"
+        totalText.text = DownloadUiShared.formatBytes(total)
+        rowDownloadValue.text = DownloadUiShared.formatBytes(downloading)
+        rowImageValue.text = DownloadUiShared.formatBytes(imageBytes)
+        rowEmoteValue.text = DownloadUiShared.formatBytes(emoteBytes)
+        rowTempValue.text = DownloadUiShared.formatBytes(tempBytes)
+        legendDownload.text = "下载 ${DownloadUiShared.formatBytes(downloading)}"
+        legendImage.text = "图片 ${DownloadUiShared.formatBytes(imageBytes + emoteBytes)}"
+        legendTemp.text = "临时 ${DownloadUiShared.formatBytes(tempBytes)}"
 
         val whole = total.coerceAtLeast(1L).toFloat()
         setWeight(barDownload, downloading / whole)
@@ -430,16 +436,6 @@ class CacheManagerActivity : Activity() {
             }
         }
         return sum
-    }
-
-    private fun formatBytes(bytes: Long): String {
-        val safe = bytes.coerceAtLeast(0L)
-        if (safe < 1024L) return "${safe}B"
-        val kb = safe / 1024.0
-        if (kb < 1024.0) return String.format(Locale.US, "%.0fKB", kb)
-        val mb = kb / 1024.0
-        if (mb < 1024.0) return String.format(Locale.US, "%.1fMB", mb)
-        return String.format(Locale.US, "%.2fGB", mb / 1024.0)
     }
 
     private fun finishWithAnim() {

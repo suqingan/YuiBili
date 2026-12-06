@@ -411,11 +411,23 @@ class PgcDetailActivity : Activity() {
         speedIndex = savedInstanceState?.getInt(STATE_SPEED_INDEX)?.coerceIn(speeds.indices) ?: 1
         requestedQuality = loadQualityPreference()
         if (seasonId <= 0L) { finish(); return }
+        // 从追番 / 追剧 / 分区点进来：接着上次看到的那一集与位置播，而不是永远从第一集开始。
+        if (savedInstanceState == null) {
+            PgcProgressStore.find(this, seasonId)?.let { record ->
+                currentEpId = record.epId
+                // 上次已经看到片尾就从头播这一集，避免一进来就触发「已播完」。
+                val nearEnd = record.durationMs > 0L && record.positionMs >= record.durationMs - 15_000L
+                pendingResumePositionMs = if (nearEnd) 0L else record.positionMs
+                resumeSegmentIndex = 0
+            }
+        }
         startupAtMs = SystemClock.elapsedRealtime()
         BiliPlayUrl.prewarm()
         // 视频播放页顶部紧邻黑色视频窗口，状态栏固定纯黑配白色图标，底栏跟随主题色
         applyPlayerSystemBars()
         PlayerSettingsStore.applyPlaybackOrientation(this)
+        // 画中画小窗的系统菜单按钮回到本页处理。
+        PipActionBus.handler = pipActionHandler
 
         activityRoot = FrameLayout(this).apply { setBackgroundColor(COLOR_BACKGROUND) }
         page = LinearLayout(this).apply {
@@ -2246,6 +2258,8 @@ class PgcDetailActivity : Activity() {
                 infoState.text = "该季暂无可播放的分集"
                 return@fetchPgcSeason
             }
+            // 续播的分集已经不存在（下架/换季），位置也要一起清掉，不能套到别的集上。
+            if (currentEpId > 0L && ep.epId != currentEpId) pendingResumePositionMs = 0L
             val item = pgcItemFor(ep, data)
             currentBvid = ep.bvid
             currentAid = ep.aid
@@ -3589,6 +3603,7 @@ class PgcDetailActivity : Activity() {
                     if (activityResumed) showControls()
                 }
                 updatePlaybackProgress()
+                syncPipActions()
             }
 
             override fun onRenderedFirstFrame() {
@@ -4346,6 +4361,8 @@ class PgcDetailActivity : Activity() {
     private fun maybeAutoFullscreenOnEntry() {
         if (autoFullscreenEntryChecked || isFullscreen || fsTransitioning) return
         if (!::fullscreenContainer.isInitialized || !::playerHost.isInitialized) return
+        // 分屏 / 自由窗口下不自动全屏，避免把应用拉出分屏变成整屏。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode) return
         if (!PlayerSettingsStore.landscapeAutoFullscreen(this)) return
         if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return
         autoFullscreenEntryChecked = true
@@ -5604,7 +5621,7 @@ class PgcDetailActivity : Activity() {
         if (!PipHelper.isEnabled(this) || isPipActive() || !canEnterPip()) return false
         pipActive = true
         pipOnlyVideo()
-        val entered = PipHelper.enter(this, sampledVideoWidth, sampledVideoHeight)
+        val entered = PipHelper.enter(this, sampledVideoWidth, sampledVideoHeight, exoPlayer?.isPlaying == true)
         if (!entered) {
             pipActive = false
             restoreFromPip()
@@ -5663,6 +5680,7 @@ class PgcDetailActivity : Activity() {
             pipOnlyVideo()
             if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
             if (userWantsPlayback && exoPlayer?.isPlaying != true) exoPlayer?.play()
+            syncPipActions()
         } else {
             if (::danmakuView.isInitialized) danmakuView.setPlaying(true)
             restoreFromPip()
@@ -5672,6 +5690,43 @@ class PgcDetailActivity : Activity() {
 
     private fun isPipActive(): Boolean =
         pipActive || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)
+
+    /** 小窗里的系统菜单按钮（播放/暂停、快进 10 秒、关闭）。 */
+    private val pipActionHandler: (String) -> Unit = { action ->
+        runOnUiThread { handlePipAction(action) }
+    }
+
+    private fun handlePipAction(action: String) {
+        val player = exoPlayer ?: return
+        when (action) {
+            PipActionBus.ACTION_TOGGLE_PLAY -> {
+                if (player.isPlaying) {
+                    userWantsPlayback = false
+                    player.pause()
+                } else {
+                    userWantsPlayback = true
+                    player.play()
+                }
+                syncPipActions()
+            }
+            PipActionBus.ACTION_FORWARD -> {
+                val duration = player.duration
+                val target = player.currentPosition + 10_000L
+                player.seekTo(if (duration > 0L) target.coerceAtMost(duration - 500L) else target)
+                if (!player.isPlaying) {
+                    userWantsPlayback = true
+                    player.play()
+                }
+                syncPipActions()
+            }
+            PipActionBus.ACTION_CLOSE -> finish()
+        }
+    }
+
+    private fun syncPipActions() {
+        if (!isPipActive()) return
+        PipHelper.update(this, sampledVideoWidth, sampledVideoHeight, exoPlayer?.isPlaying == true)
+    }
 
     private fun canEnterPip(): Boolean {
         val player = exoPlayer ?: return false
@@ -5692,6 +5747,7 @@ class PgcDetailActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (PipActionBus.handler === pipActionHandler) PipActionBus.handler = null
         commentPrefetchHandle?.cancel()
         commentPrefetchHandle = null
         DanmakuSettingsStore.removeListener(danmakuUiSettingsListener)
@@ -5736,8 +5792,12 @@ class PgcDetailActivity : Activity() {
     private fun reportPlayHistory(status: Int) {
         if (playerListener == null || currentAid <= 0L || currentCid <= 0L) return
         val player = exoPlayer ?: return
-        val progress = playerGlobalPosition(player) / 1000L
-        val duration = playerGlobalDuration(player) / 1000L
+        val positionMs = playerGlobalPosition(player)
+        val durationMs = playerGlobalDuration(player)
+        val progress = positionMs / 1000L
+        val duration = durationMs / 1000L
+        // 本机续播记录：与上报同频（开始播放、每 30 秒、退到后台），保证「我的追番」进去能接上。
+        PgcProgressStore.save(this, seasonId, currentEpId, positionMs, durationMs)
         BiliApi.reportHistory(currentAid, currentCid, progress, duration, status)
     }
 

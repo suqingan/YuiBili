@@ -48,6 +48,10 @@
         <activity
             android:name=".CacheManagerActivity"
             android:exported="false" />
+        <!-- 画中画系统菜单按钮（播放/暂停、快进、关闭）的回调入口，仅本应用可用。 -->
+        <receiver
+            android:name=".PipActionReceiver"
+            android:exported="false" />
         <activity
             android:name=".SpaceDynamicDetailActivity"
             android:exported="false" />
