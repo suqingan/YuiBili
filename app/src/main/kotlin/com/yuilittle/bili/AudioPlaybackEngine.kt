@@ -50,6 +50,12 @@ internal interface EngineListener {
     fun onSnapshotChanged(snapshot: PlaybackSnapshot)
     fun onIsPlayingChanged(isPlaying: Boolean)
     fun onPlaybackEnded()
+
+    /** 定时停止：剩余毫秒（0 表示已到点或已取消）。默认空实现，老监听器无需改动。 */
+    fun onStopTimerChanged(remainingMs: Long) {}
+
+    /** 定时到点、已自动暂停时的回调。 */
+    fun onStopTimerFired() {}
 }
 
 /**
@@ -92,6 +98,65 @@ internal class AudioPlaybackEngine(private val context: Context) {
     }
     private var lastError = ""
     private var stopped = false
+
+    /** 定时停止的结束时刻（elapsedRealtime），0 表示未启用。 */
+    private var stopTimerEndAt = 0L
+    private var stopTimerMinutes = 0
+
+    private val stopTimerTick = object : Runnable {
+        override fun run() {
+            if (stopTimerEndAt <= 0L) return
+            val remain = stopTimerEndAt - SystemClock.elapsedRealtime()
+            if (remain <= 0L) {
+                fireStopTimer()
+            } else {
+                notifyStopTimer(remain)
+                handler.postDelayed(this, 1000L)
+            }
+        }
+    }
+
+    /**
+     * 定时停止：到点暂停播放，不销毁队列，用户可继续手动播放。
+     * [minutes] 允许 1~600 分钟。
+     */
+    fun startStopTimer(minutes: Int) {
+        val safe = minutes.coerceIn(1, 600)
+        stopTimerMinutes = safe
+        stopTimerEndAt = SystemClock.elapsedRealtime() + safe * 60_000L
+        handler.removeCallbacks(stopTimerTick)
+        handler.post(stopTimerTick)
+        notifyStopTimer(safe * 60_000L)
+    }
+
+    fun cancelStopTimer() {
+        stopTimerEndAt = 0L
+        stopTimerMinutes = 0
+        handler.removeCallbacks(stopTimerTick)
+        notifyStopTimer(0L)
+    }
+
+    fun stopTimerRemainingMs(): Long {
+        if (stopTimerEndAt <= 0L) return 0L
+        return (stopTimerEndAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+    }
+
+    fun stopTimerMinutes(): Int = stopTimerMinutes
+
+    private fun fireStopTimer() {
+        handler.removeCallbacks(stopTimerTick)
+        stopTimerEndAt = 0L
+        pause()
+        notifyStopTimer(0L)
+        // 通知栏状态跟随实际播放状态刷新
+        notifyIsPlaying(false)
+        listeners.toList().forEach { it.onStopTimerFired() }
+        stopTimerMinutes = 0
+    }
+
+    private fun notifyStopTimer(remainingMs: Long) {
+        listeners.toList().forEach { it.onStopTimerChanged(remainingMs) }
+    }
 
     @Volatile
     var energyOverall = 0f

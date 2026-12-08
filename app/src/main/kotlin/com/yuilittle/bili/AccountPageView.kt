@@ -359,6 +359,34 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             topMargin = dp(Ds.Space.lg)
         })
 
+        // ── 网页登录入口：扫码不方便时用账号密码 / 短信登录，成功后自动同步 cookie ──
+        heroCard.addView(TextView(context).apply {
+            text = "用网页账号登录"
+            textSize = 13.5f
+            typeface = Ds.body(true)
+            gravity = Gravity.CENTER
+            setTextColor(COLOR_INK)
+            background = Ds.pill(context, COLOR_SURFACE, Ds.colors.line)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(24), dp(10), dp(24), dp(10))
+            Ds.bindPressFeedback(this, 0.96f)
+            contentDescription = "打开网页登录"
+            setOnClickListener { openWebLogin() }
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(Ds.Space.md)
+        })
+        heroCard.addView(TextView(context).apply {
+            text = "支持密码 / 短信登录，登录完成后自动同步，无需手动复制 Cookie"
+            textSize = 11f
+            typeface = Ds.body()
+            gravity = Gravity.CENTER
+            setTextColor(COLOR_MUTED)
+            includeFontPadding = false
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6)
+        })
+
         val isTabletWide = LayoutMode.isWideScreen(context)
         val guestMenu = buildMenuCard(includeFavorites = false)
         val guestAppearance = buildAppearanceCard()
@@ -791,7 +819,11 @@ class AccountPageView(context: Context) : LinearLayout(context) {
     }
 
     fun setActive(value: Boolean) {
-        if (active == value) return
+        if (active == value) {
+            // 从网页登录等外部页面返回时 active 不会变化，仍需重查登录态
+            if (value) refresh(soft = true)
+            return
+        }
         active = value
         if (value) {
             refresh(soft = true)
@@ -952,8 +984,16 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         }
     }
 
+    /** 网页登录：在应用内打开 B 站官方登录页，成功后由 WebLoginActivity 写回登录态。 */
+    private fun openWebLogin() {
+        stopQrPolling()
+        runCatching { WebLoginActivity.open(context) }
+            .onFailure { Toast.makeText(context, "无法打开登录页", Toast.LENGTH_SHORT).show() }
+    }
+
     private fun startPolling() {
         if (!active || qrPolling || qrKey.isBlank()) return
+
         qrPolling = true
         pollRunnable.run()
     }

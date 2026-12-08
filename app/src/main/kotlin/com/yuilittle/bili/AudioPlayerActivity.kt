@@ -31,6 +31,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import android.text.InputType
 import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.MotionEvent
@@ -41,6 +42,7 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -172,6 +174,12 @@ class AudioPlayerActivity : Activity() {
     private var nextBtn: SkipButton? = null
     private var modeHintRevertRunnable: Runnable? = null
     private var activeEqualizer: EqualizerBarsView? = null
+
+    // 定时停止：顶栏入口 + 控制栏下方的倒计时提示条
+    private lateinit var stopTimerBtn: FrameLayout
+    private lateinit var stopTimerIcon: SleepTimerIconView
+    private lateinit var stopTimerHint: TextView
+    private var stopTimerRemainingMs = 0L
 
     // 当前风格舞台子视图引用（用于控制旋转/暂停/粒子状态）
     private var vinylDiscView: VinylDiscView? = null
@@ -388,6 +396,20 @@ class AudioPlayerActivity : Activity() {
             setOnClickListener { showMoreOptionsDialog() }
         }
         topBar.addView(moreBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
+
+        // 定时停止入口：常驻顶栏，避免藏在二级菜单里；计时中图标转为强调色
+        stopTimerBtn = FrameLayout(this).apply {
+            background = transparentRipple(c.isDark)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "定时停止播放"
+            Ds.bindPressFeedback(this, 0.88f)
+            setOnClickListener { showSleepTimerDialog() }
+        }
+        stopTimerIcon = SleepTimerIconView(this, c.muted)
+        stopTimerBtn.addView(stopTimerIcon, FrameLayout.LayoutParams(
+            dp(20), dp(20), Gravity.CENTER))
+        topBar.addView(stopTimerBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
         col.addView(topBar, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -552,6 +574,28 @@ class AudioPlayerActivity : Activity() {
         controlColumn.addView(controlsRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(if (isWideTablet) 24 else 16)
+        })
+
+        // 定时倒计时提示条：仅在启用定时后出现，点一下可重新设置或取消
+        stopTimerHint = TextView(this).apply {
+            textSize = 11.5f
+            typeface = Ds.body(true)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(c.accent)
+            background = Ds.pill(this@AudioPlayerActivity, c.accentSoft)
+            isClickable = true
+            isFocusable = true
+            visibility = View.GONE
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            Ds.bindPressFeedback(this, 0.95f)
+            contentDescription = "定时停止设置"
+            setOnClickListener { showSleepTimerDialog() }
+        }
+        controlColumn.addView(stopTimerHint, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(if (isWideTablet) 14 else 10)
+            gravity = if (isWideTablet) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_HORIZONTAL
         })
 
         if (isWideTablet) {
@@ -956,6 +1000,213 @@ class AudioPlayerActivity : Activity() {
             card.pivotY = 0f
             card.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
                 .setDuration(180L).setInterpolator(MotionTokens.easeOut).start()
+        }
+    }
+
+    // ── 定时停止 ──────────────────────────────────────────────────
+
+    /** 把剩余毫秒渲染到顶栏图标与倒计时提示条。 */
+    private fun applyStopTimerUi() {
+        if (!::stopTimerHint.isInitialized || !::stopTimerIcon.isInitialized) return
+        val c = Ds.colors
+        val active = stopTimerRemainingMs > 0L
+        stopTimerIcon.setTint(if (active) c.accent else c.muted)
+        if (active) {
+            stopTimerHint.text = "${formatTimerRemaining(stopTimerRemainingMs)} 后停止播放 · 点击修改"
+            stopTimerHint.visibility = View.VISIBLE
+        } else {
+            stopTimerHint.visibility = View.GONE
+        }
+    }
+
+    private fun syncStopTimerUi() {
+        stopTimerRemainingMs = playbackEngine?.stopTimerRemainingMs() ?: 0L
+        applyStopTimerUi()
+    }
+
+    private fun formatTimerRemaining(ms: Long): String {
+        val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
+    }
+
+    private fun startStopTimer(minutes: Int, dialog: Dialog? = null) {
+        val engine = playbackEngine
+        if (engine == null) {
+            Toast.makeText(this, "播放器还没准备好，稍后再试", Toast.LENGTH_SHORT).show()
+            return
+        }
+        engine.startStopTimer(minutes)
+        Toast.makeText(this, "已设置 ${minutes} 分钟后停止播放", Toast.LENGTH_SHORT).show()
+        syncStopTimerUi()
+        dialog?.dismiss()
+    }
+
+    private fun showSleepTimerDialog() {
+        val c = Ds.colors
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.window?.attributes?.dimAmount = 0.32f
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ds.card(this@AudioPlayerActivity, c.surface, c.lineSoft, Ds.Radius.card)
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            elevation = dp(14).toFloat()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val shadow = if (c.isDark) 0x80000000.toInt() else 0x2618191C
+            card.outlineAmbientShadowColor = shadow
+            card.outlineSpotShadowColor = shadow
+        }
+
+        card.addView(TextView(this).apply {
+            text = "定时停止播放"
+            textSize = 16f
+            typeface = Ds.display(bold = true)
+            setTextColor(c.text)
+            includeFontPadding = false
+        })
+        card.addView(TextView(this).apply {
+            text = "到点自动暂停，播放队列与进度都会保留"
+            textSize = 11.5f
+            setTextColor(c.muted)
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(4)
+        })
+
+        // 预设分钟数：2 行 3 列
+        val presets = listOf(15, 30, 45, 60, 90, 120)
+        for (row in 0 until 2) {
+            val rowView = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            for (col in 0 until 3) {
+                val minutes = presets[row * 3 + col]
+                val cell = TextView(this).apply {
+                    text = "$minutes 分钟"
+                    textSize = 13f
+                    typeface = Ds.body(true)
+                    gravity = Gravity.CENTER
+                    setTextColor(c.text)
+                    background = Ds.card(this@AudioPlayerActivity, c.surfaceRaised, null, Ds.Radius.control, 0)
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(0, dp(11), 0, dp(11))
+                    Ds.bindPressFeedback(this, 0.96f)
+                    setOnClickListener { startStopTimer(minutes, dialog) }
+                }
+                rowView.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (col != 2) rightMargin = dp(8)
+                    if (row == 0) bottomMargin = dp(8)
+                })
+            }
+            card.addView(rowView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = if (row == 0) dp(14) else 0
+            })
+        }
+
+        // 自定义分钟数
+        val customRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val input = EditText(this).apply {
+            hint = "自定义分钟数（1-600）"
+            textSize = 13f
+            setTextColor(c.text)
+            setHintTextColor(c.subtle)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            background = Ds.card(this@AudioPlayerActivity, c.surfaceRaised, c.line, Ds.Radius.control)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            maxLines = 1
+            includeFontPadding = false
+            filters = arrayOf(android.text.InputFilter.LengthFilter(3))
+        }
+        customRow.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val confirm = TextView(this).apply {
+            text = "开始"
+            textSize = 13f
+            typeface = Ds.body(true)
+            gravity = Gravity.CENTER
+            setTextColor(c.onAccent)
+            background = Ds.pill(this@AudioPlayerActivity, c.accent)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            Ds.bindPressFeedback(this, 0.96f)
+            setOnClickListener {
+                val minutes = input.text.toString().trim().toIntOrNull()
+                if (minutes == null || minutes !in 1..600) {
+                    Toast.makeText(this@AudioPlayerActivity, "请输入 1-600 之间的分钟数", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                startStopTimer(minutes, dialog)
+            }
+        }
+        customRow.addView(confirm, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(8)
+        })
+        card.addView(customRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
+        })
+
+        val remaining = playbackEngine?.stopTimerRemainingMs() ?: 0L
+        if (remaining > 0L) {
+            card.addView(View(this).apply { setBackgroundColor(c.lineSoft) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ds.hairline(this)).apply {
+                    topMargin = dp(14); bottomMargin = dp(12)
+                })
+            val stopRow = TextView(this).apply {
+                text = "关闭定时（剩余 ${formatTimerRemaining(remaining)}）"
+                textSize = 13f
+                typeface = Ds.body(true)
+                gravity = Gravity.CENTER
+                setTextColor(c.danger)
+                background = Ds.pill(this@AudioPlayerActivity, c.dangerSoft)
+                isClickable = true
+                isFocusable = true
+                setPadding(0, dp(10), 0, dp(10))
+                Ds.bindPressFeedback(this, 0.96f)
+                setOnClickListener {
+                    playbackEngine?.cancelStopTimer()
+                    stopTimerRemainingMs = 0L
+                    applyStopTimerUi()
+                    Toast.makeText(this@AudioPlayerActivity, "已关闭定时停止", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                }
+            }
+            card.addView(stopRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+
+        val wrapper = FrameLayout(this).apply {
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            addView(card)
+        }
+        dialog.setContentView(wrapper)
+        dialog.show()
+        val targetW = minOf(dp(320), (resources.displayMetrics.widthPixels * 0.88f).toInt())
+        dialog.window?.setLayout(targetW, WindowManager.LayoutParams.WRAP_CONTENT)
+        if (!MotionTokens.isReduced(this)) {
+            card.alpha = 0f
+            card.scaleX = 0.92f
+            card.scaleY = 0.92f
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170L).start()
         }
     }
 
@@ -1720,6 +1971,7 @@ class AudioPlayerActivity : Activity() {
             updateProgressUi()
         }
         updateSkipButtonsState()
+        syncStopTimerUi()
     }
 
     private val engineListener = object : EngineListener {
@@ -1756,6 +2008,19 @@ class AudioPlayerActivity : Activity() {
         }
 
         override fun onPlaybackEnded() = Unit
+
+        override fun onStopTimerChanged(remainingMs: Long) {
+            if (isFinishing || isDestroyed) return
+            stopTimerRemainingMs = remainingMs
+            applyStopTimerUi()
+        }
+
+        override fun onStopTimerFired() {
+            if (isFinishing || isDestroyed) return
+            stopTimerRemainingMs = 0L
+            applyStopTimerUi()
+            Toast.makeText(this@AudioPlayerActivity, "定时时间到，已暂停播放", Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** 把引擎的队列同步回 Activity 的展示副本。 */
@@ -3435,6 +3700,39 @@ class AudioPlayerActivity : Activity() {
             canvas.drawLine(w * 0.28f, h * 0.34f, w * 0.72f, h * 0.34f, paint)
             canvas.drawLine(w * 0.28f, h * 0.50f, w * 0.72f, h * 0.50f, paint)
             canvas.drawLine(w * 0.28f, h * 0.66f, w * 0.60f, h * 0.66f, paint)
+        }
+    }
+
+    /** 顶栏定时图标：闹钟轮廓（圆 + 双耳 + 指针）。 */
+    private inner class SleepTimerIconView(context: Context, tint: Int) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1.7f).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = tint
+        }
+
+        fun setTint(next: Int) {
+            if (paint.color == next) return
+            paint.color = next
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w * 0.5f
+            val cy = h * 0.54f
+            val r = minOf(w, h) * 0.30f
+            canvas.drawCircle(cx, cy, r, paint)
+            // 两只小“耳朵”
+            canvas.drawLine(cx - r * 0.92f, cy - r * 0.72f, cx - r * 0.42f, cy - r * 1.14f, paint)
+            canvas.drawLine(cx + r * 0.92f, cy - r * 0.72f, cx + r * 0.42f, cy - r * 1.14f, paint)
+            // 时针与分针
+            canvas.drawLine(cx, cy, cx, cy - r * 0.58f, paint)
+            canvas.drawLine(cx, cy, cx + r * 0.48f, cy + r * 0.14f, paint)
         }
     }
 
