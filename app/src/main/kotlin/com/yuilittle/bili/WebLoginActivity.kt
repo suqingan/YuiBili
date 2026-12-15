@@ -87,7 +87,7 @@ class WebLoginActivity : Activity() {
             textSize = 16f
             typeface = Ds.display(bold = true)
             setTextColor(c.text)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             leftMargin = dp(4)
         })
@@ -121,7 +121,7 @@ class WebLoginActivity : Activity() {
             text = "在下面完成登录后会自动同步，无需手动复制 Cookie"
             textSize = 11.5f
             setTextColor(c.muted)
-            includeFontPadding = false
+            includeFontPadding = true
             setBackgroundColor(c.surfaceRaised)
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }

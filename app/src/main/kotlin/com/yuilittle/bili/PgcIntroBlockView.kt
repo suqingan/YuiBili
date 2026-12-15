@@ -68,7 +68,7 @@ internal class PgcIntroBlockView(context: Context) : FrameLayout(context) {
             setTextColor(Ds.colors.text)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(dpF(2f), 1f)
         }
         rightCol.addView(titleView, LinearLayout.LayoutParams(
@@ -86,7 +86,7 @@ internal class PgcIntroBlockView(context: Context) : FrameLayout(context) {
         descView = TextView(context).apply {
             textSize = 12.5f
             setTextColor(Ds.colors.muted)
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(dpF(3f), 1f)
         }
         addView(descView, FrameLayout.LayoutParams(
@@ -116,7 +116,7 @@ internal class PgcIntroBlockView(context: Context) : FrameLayout(context) {
                 textSize = 11f
                 typeface = Ds.display(bold = true)
                 setTextColor(0xFFFFCA58.toInt())
-                includeFontPadding = false
+                includeFontPadding = true
                 fontFeatureSettings = "tnum"
                 background = Ds.pill(context, 0xA614161B.toInt(), null)
                 setPadding(context.dp(5), context.dp(2), context.dp(5), context.dp(2))
@@ -206,7 +206,7 @@ internal class PgcIntroBlockView(context: Context) : FrameLayout(context) {
         textSize = 10.5f
         typeface = Ds.body(bold = highlighted)
         setTextColor(if (highlighted) Ds.colors.accent else Ds.colors.muted)
-        includeFontPadding = false
+        includeFontPadding = true
         setPadding(context.dp(6), context.dp(2), context.dp(6), context.dp(2))
         background = if (highlighted) {
             Ds.pill(context, Ds.colors.accentSoft, null)

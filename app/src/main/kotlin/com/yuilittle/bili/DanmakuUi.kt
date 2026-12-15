@@ -172,7 +172,7 @@ internal object DanmakuUi {
             label.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
                 typeface = Ds.body(bold = true)
-                includeFontPadding = false
+                includeFontPadding = true
                 maxLines = 1
             }
             addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
@@ -579,7 +579,7 @@ internal object DanmakuUi {
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener { onClick() }

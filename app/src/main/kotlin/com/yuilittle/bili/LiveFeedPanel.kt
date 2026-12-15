@@ -308,7 +308,7 @@ internal class LiveFeedPanel(context: Context) : FrameLayout(context) {
             textSize = 10f
             typeface = Ds.body(true)
             setTextColor(android.graphics.Color.WHITE)
-            includeFontPadding = false
+            includeFontPadding = true
         }
         bottomRow.addView(online, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -337,7 +337,7 @@ internal class LiveFeedPanel(context: Context) : FrameLayout(context) {
             setTextColor(COLOR_INK)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(dp(2).toFloat(), 1f)
             setPadding(0, dp(7), 0, 0)
         }
@@ -350,7 +350,7 @@ internal class LiveFeedPanel(context: Context) : FrameLayout(context) {
             setTextColor(COLOR_MUTED)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, dp(4), 0, 0)
         }
         card.addView(owner, LinearLayout.LayoutParams(

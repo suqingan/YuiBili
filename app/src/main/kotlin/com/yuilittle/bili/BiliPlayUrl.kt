@@ -685,6 +685,11 @@ object BiliPlayUrl {
         }
     }
 
+    /** 用户切换 CDN 线路后，清空已解析的取流缓存，让新地址立即生效。 */
+    internal fun onCdnChanged() {
+        streamCache.clear()
+    }
+
     internal fun isStreamNearExpiry(stream: DashStream, nowMs: Long = System.currentTimeMillis()): Boolean {
         val deadline = earliestUrlDeadlineMs(stream) ?: return false
         return nowMs >= deadline - URL_DEADLINE_SAFETY_MARGIN_MS
@@ -864,11 +869,19 @@ object BiliPlayUrl {
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
             val candidates = ArrayList<String>()
-            mediaUrl(item.optString("url"))?.let { candidates += it }
+            val rawBase = mediaUrl(item.optString("url"))
+            val rawBackups = ArrayList<String>()
             val backups = item.optJSONArray("backup_url") ?: item.optJSONArray("backupUrl")
             if (backups != null) for (i in 0 until backups.length()) {
                 val backup = mediaUrl(backups.optString(i)) ?: continue
-                if (backup !in candidates) candidates += backup
+                rawBackups += backup
+            }
+            if (rawBase != null) {
+                val (base, rest) = CdnPrefs.rewritePair(rawBase, rawBackups)
+                candidates += base
+                rest.forEach { if (it !in candidates) candidates += it }
+            } else {
+                rawBackups.forEach { if (it !in candidates) candidates += it }
             }
             if (candidates.isNotEmpty()) {
                 segments += DurlSegment(
@@ -886,7 +899,8 @@ object BiliPlayUrl {
         val result = ArrayList<DashVideoTrack>()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
-            val url = mediaUrl(firstString(item, "baseUrl", "base_url")) ?: continue
+            val rawUrl = mediaUrl(firstString(item, "baseUrl", "base_url")) ?: continue
+            val (url, backups) = CdnPrefs.rewritePair(rawUrl, backupUrls(item))
             val segment = item.optJSONObject("segment_base") ?: item.optJSONObject("segmentBase") ?: item.optJSONObject("SegmentBase")
             val initRange = segment?.let { firstString(it, "initialization", "Initialization").takeIf(String::isNotBlank) }
             val indexRange = segment?.let { firstString(it, "index_range", "indexRange").takeIf(String::isNotBlank) }
@@ -895,7 +909,7 @@ object BiliPlayUrl {
             result += DashVideoTrack(
                 id = item.optInt("id", 0),
                 url = url,
-                backups = backupUrls(item),
+                backups = backups,
                 bandwidth = item.optInt("bandwidth", 0).coerceAtLeast(0),
                 mimeType = firstString(item, "mime_type", "mimeType").ifBlank { "video/mp4" },
                 codecs = item.optString("codecs", "avc1"),
@@ -914,7 +928,8 @@ object BiliPlayUrl {
         val result = ArrayList<DashAudioTrack>()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
-            val url = mediaUrl(firstString(item, "baseUrl", "base_url")) ?: continue
+            val rawUrl = mediaUrl(firstString(item, "baseUrl", "base_url")) ?: continue
+            val (url, backups) = CdnPrefs.rewritePair(rawUrl, backupUrls(item))
             val segment = item.optJSONObject("segment_base") ?: item.optJSONObject("segmentBase") ?: item.optJSONObject("SegmentBase")
             val initRange = segment?.let { firstString(it, "initialization", "Initialization").takeIf(String::isNotBlank) }
             val indexRange = segment?.let { firstString(it, "index_range", "indexRange").takeIf(String::isNotBlank) }
@@ -923,7 +938,7 @@ object BiliPlayUrl {
             result += DashAudioTrack(
                 id = item.optInt("id", 0),
                 url = url,
-                backups = backupUrls(item),
+                backups = backups,
                 bandwidth = item.optInt("bandwidth", 0).coerceAtLeast(0),
                 mimeType = firstString(item, "mime_type", "mimeType").ifBlank { "audio/mp4" },
                 codecs = item.optString("codecs", "mp4a.40.2"),

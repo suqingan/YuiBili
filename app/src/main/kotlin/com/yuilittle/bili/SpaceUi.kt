@@ -514,7 +514,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             // 昵称后要紧跟「直播中」标签，限制最大宽度避免长昵称把标签挤出屏幕。
             maxWidth = context.dp(176)
         }
@@ -534,7 +534,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             setTextColor(0xFFFFFFFF.toInt())
             background = Ds.pill(context, COLOR_ROSE)
             setPadding(context.dp(6), context.dp(2), context.dp(6), context.dp(2))
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = GONE
         }
         nameRow.addView(liveTag, LinearLayout.LayoutParams(
@@ -556,7 +556,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             setTextColor(COLOR_MUTED)
             background = rounded(COLOR_SOFT_FILL, context.dp(4))
             setPadding(context.dp(5), context.dp(2), context.dp(5), context.dp(2))
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = GONE
         }
         badgeRow.addView(levelBadge, LinearLayout.LayoutParams(
@@ -570,7 +570,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             setTextColor(COLOR_ROSE)
             background = rounded(COLOR_ROSE_SOFT, context.dp(4))
             setPadding(context.dp(6), context.dp(2), context.dp(6), context.dp(2))
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = GONE
         }
         badgeRow.addView(vipBadge, LinearLayout.LayoutParams(
@@ -583,7 +583,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             typeface = Ds.body()
             fontFeatureSettings = "tnum"
             setTextColor(Ds.colors.subtle)
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             isClickable = true
@@ -613,7 +613,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             textSize = 10.5f
             typeface = Ds.body(bold = true)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(context.dp(8), context.dp(7), context.dp(8), context.dp(7))
             isClickable = true
             isFocusable = true
@@ -632,7 +632,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             textSize = 12.5f
             typeface = Ds.body(bold = true)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             minWidth = context.dp(72)
             setPadding(context.dp(15), context.dp(8), context.dp(15), context.dp(8))
             isClickable = true
@@ -672,7 +672,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(context.dp(3).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = GONE
             isClickable = true
             setOnClickListener {
@@ -701,7 +701,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             textSize = 11.5f
             typeface = Ds.body(bold = true)
             setTextColor(COLOR_ROSE)
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, context.dp(4), context.dp(8), 0)
             isClickable = true
             visibility = GONE
@@ -734,7 +734,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             typeface = Ds.display(bold = true)
             fontFeatureSettings = "tnum"
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }
         group.addView(value)
         group.addView(TextView(context).apply {
@@ -742,7 +742,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             textSize = 11.5f
             typeface = Ds.body()
             setTextColor(Ds.colors.subtle)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -917,7 +917,7 @@ internal class SpaceTabStrip(
                 textSize = 15f
                 typeface = Ds.display(bold = index == 0)
                 gravity = Gravity.CENTER
-                includeFontPadding = false
+                includeFontPadding = true
                 setTextColor(if (index == 0) COLOR_INK else COLOR_MUTED)
                 setPadding(context.dp(12), 0, context.dp(12), context.dp(2))
                 isClickable = true
@@ -951,7 +951,7 @@ internal class SpaceTabStrip(
             textSize = 12f
             typeface = Ds.body(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }
         actionChip.addView(actionText)
         actionChip.addView(
@@ -1067,7 +1067,7 @@ internal class SpaceStateView(context: Context) : LinearLayout(context) {
             typeface = Ds.body(bold = true)
             setTextColor(COLOR_INK)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
         }
         addView(titleView)
 
@@ -1077,7 +1077,7 @@ internal class SpaceStateView(context: Context) : LinearLayout(context) {
             setTextColor(COLOR_MUTED)
             gravity = Gravity.CENTER
             setLineSpacing(context.dp(3).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = GONE
         }
         addView(subtitleView, LayoutParams(
@@ -1091,7 +1091,7 @@ internal class SpaceStateView(context: Context) : LinearLayout(context) {
             setTextColor(COLOR_ROSE)
             background = Ds.pill(context, COLOR_ROSE_SOFT)
             setPadding(context.dp(20), context.dp(8), context.dp(20), context.dp(8))
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
@@ -1333,7 +1333,7 @@ internal fun showAnchoredMenu(
             textSize = 13f
             typeface = Ds.body(bold = selected)
             setTextColor(if (selected) COLOR_ROSE else COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (selected) {
             row.addView(Ds.checkIcon(context, COLOR_ROSE, 1.9f), LinearLayout.LayoutParams(

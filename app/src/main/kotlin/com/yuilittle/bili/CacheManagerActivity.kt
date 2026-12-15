@@ -159,7 +159,7 @@ class CacheManagerActivity : Activity() {
             textSize = 30f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, dp(6), 0, dp(14))
         }
         card.addView(totalText)

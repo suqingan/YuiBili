@@ -153,7 +153,7 @@ internal class TabletRailNav(
                 text = labelText
                 textSize = 10.5f
                 typeface = Ds.body(false)
-                includeFontPadding = false
+                includeFontPadding = true
                 gravity = Gravity.CENTER
             }
             addView(labelView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {

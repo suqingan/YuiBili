@@ -174,7 +174,7 @@ class RelationListActivity : Activity() {
             text = label
             textSize = 13f
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(dp(16), 0, dp(16), 0)
             isClickable = true
             isFocusable = true

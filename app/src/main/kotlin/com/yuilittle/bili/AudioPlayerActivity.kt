@@ -581,7 +581,7 @@ class AudioPlayerActivity : Activity() {
             textSize = 11.5f
             typeface = Ds.body(true)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(c.accent)
             background = Ds.pill(this@AudioPlayerActivity, c.accentSoft)
             isClickable = true
@@ -1073,13 +1073,13 @@ class AudioPlayerActivity : Activity() {
             textSize = 16f
             typeface = Ds.display(bold = true)
             setTextColor(c.text)
-            includeFontPadding = false
+            includeFontPadding = true
         })
         card.addView(TextView(this).apply {
             text = "到点自动暂停，播放队列与进度都会保留"
             textSize = 11.5f
             setTextColor(c.muted)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(4)
@@ -1132,7 +1132,7 @@ class AudioPlayerActivity : Activity() {
             background = Ds.card(this@AudioPlayerActivity, c.surfaceRaised, c.line, Ds.Radius.control)
             setPadding(dp(12), dp(9), dp(12), dp(9))
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             filters = arrayOf(android.text.InputFilter.LengthFilter(3))
         }
         customRow.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

@@ -328,7 +328,7 @@ class SpaceActivity : Activity() {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }
         topBarIdentity.addView(
             topBarTitle,
@@ -617,7 +617,7 @@ class SpaceActivity : Activity() {
                 typeface = Ds.body()
                 setTextColor(COLOR_MUTED)
                 setPadding(dp(8), 0, 0, 0)
-                includeFontPadding = false
+                includeFontPadding = true
             })
         }
 

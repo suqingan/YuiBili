@@ -129,7 +129,7 @@ internal object VideoCardUi {
             typeface = Ds.body(true)
             setTextColor(0xF5FFFFFF.toInt())
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
         }
         overlayRow.addView(
             viewsText,
@@ -151,14 +151,14 @@ internal object VideoCardUi {
             typeface = Ds.body(true)
             setTextColor(0xF5FFFFFF.toInt())
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
         }
         overlayRow.addView(danmakuText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val duration = TextView(context).apply {
             textSize = 10.5f
             typeface = Ds.body(true)
             setTextColor(0xF5FFFFFF.toInt())
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(context.dp(4), 0, 0, 0)
         }
         overlayRow.addView(
@@ -184,7 +184,7 @@ internal object VideoCardUi {
             setTextColor(COLOR_INK)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(context.dp(2).toFloat(), 1f)
             setPadding(context.dp(7), context.dp(6), context.dp(7), 0)
         }
@@ -206,7 +206,7 @@ internal object VideoCardUi {
                 context.dp(4)
             )
             setPadding(context.dp(5), context.dp(1), context.dp(5), context.dp(1))
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             visibility = View.GONE
@@ -231,7 +231,7 @@ internal object VideoCardUi {
             setTextColor(COLOR_MUTED)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }
         bottomRow.addView(owner, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val extraDotMeta = TextView(context).apply {
@@ -239,7 +239,7 @@ internal object VideoCardUi {
             typeface = Ds.body()
             setTextColor(Ds.colors.subtle)
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = View.GONE
             setPadding(context.dp(4), 0, 0, 0)
         }
@@ -373,7 +373,7 @@ internal object VideoCardUi {
             textSize = 10f
             typeface = Ds.body(true)
             setTextColor(0xF5FFFFFF.toInt())
-            includeFontPadding = false
+            includeFontPadding = true
             background = rounded(0xB3000000.toInt(), context.dp(3))
             setPadding(context.dp(4), context.dp(1), context.dp(4), context.dp(1))
         }
@@ -396,7 +396,7 @@ internal object VideoCardUi {
             setTextColor(COLOR_INK)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(context.dp(1).toFloat(), 1f)
         }
         info.addView(title, LinearLayout.LayoutParams(MATCH_PARENT_VALUE, WRAP_CONTENT_VALUE))
@@ -410,7 +410,7 @@ internal object VideoCardUi {
             setTextColor(COLOR_MUTED)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }
         metaRow.addView(owner, LinearLayout.LayoutParams(0, WRAP_CONTENT_VALUE, 1f))
         val views = TextView(context).apply {
@@ -418,7 +418,7 @@ internal object VideoCardUi {
             typeface = Ds.body()
             setTextColor(Ds.colors.subtle)
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(context.dp(6), 0, 0, 0)
         }
         metaRow.addView(views, LinearLayout.LayoutParams(WRAP_CONTENT_VALUE, WRAP_CONTENT_VALUE))

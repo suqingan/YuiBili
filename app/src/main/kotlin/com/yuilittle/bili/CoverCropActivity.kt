@@ -76,7 +76,7 @@ class CoverCropActivity : Activity() {
             textSize = 15f
             typeface = Ds.body(bold = true)
             setTextColor(Color.WHITE)
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.92f)
             setOnClickListener { finish() }
@@ -87,7 +87,7 @@ class CoverCropActivity : Activity() {
             typeface = Ds.body()
             setTextColor(0xB3FFFFFF.toInt())
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, dp(40), 1f))
         bar.addView(View(this), LinearLayout.LayoutParams(dp(56), dp(40)))
         root.addView(bar, FrameLayout.LayoutParams(
@@ -104,7 +104,7 @@ class CoverCropActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = Ds.pill(this@CoverCropActivity, Ds.colors.accent)
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener { finishCrop() }

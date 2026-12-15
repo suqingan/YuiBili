@@ -51,7 +51,7 @@ internal class FollowingDynamicPageView(context: Context) : LinearLayout(context
             textSize = 19f
             typeface = Ds.display(true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
         refreshBtn = TextView(context).apply {

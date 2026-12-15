@@ -150,7 +150,7 @@ internal class TabletSearchPageView(
             textSize = 14.5f
             typeface = Ds.body()
             gravity = Gravity.CENTER_VERTICAL
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(c.text)
             setHintTextColor(c.muted)
             background = null
@@ -770,7 +770,7 @@ internal class TabletSearchPageView(
                 textSize = 9f
                 typeface = Ds.body(true)
                 setTextColor(Color.WHITE)
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(dp(5), dp(2), dp(5), dp(2))
                 background = Ds.pill(activity, 0xE6F04A5E.toInt())
             }, FrameLayout.LayoutParams(
@@ -861,7 +861,7 @@ internal class TabletSearchPageView(
                 setTextColor(Ds.colors.danger)
                 background = Ds.pill(activity, Ds.colors.dangerSoft)
                 setPadding(dp(6), dp(1), dp(6), dp(1))
-                includeFontPadding = false
+                includeFontPadding = true
             })
         }
         info.addView(nameRow, LinearLayout.LayoutParams(

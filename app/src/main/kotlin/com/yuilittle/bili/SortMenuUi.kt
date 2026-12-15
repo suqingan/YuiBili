@@ -67,7 +67,7 @@ internal class SortMenuUi(
                 typeface = Ds.body(isCurrent)
                 setTextColor(if (isCurrent) c.accent else c.text)
                 gravity = Gravity.CENTER_VERTICAL
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(activity.dp(12), activity.dp(9), activity.dp(12), activity.dp(9))
                 background = if (isCurrent) Ds.pill(activity, c.accentSoft, null, 0) else null
                 isClickable = true

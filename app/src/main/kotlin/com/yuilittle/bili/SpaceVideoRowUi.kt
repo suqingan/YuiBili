@@ -82,7 +82,7 @@ internal object SpaceVideoRowUi {
             setTextColor(Color.WHITE)
             background = rounded(0x99000000.toInt(), context.dp(4))
             setPadding(context.dp(5), context.dp(2), context.dp(5), context.dp(2))
-            includeFontPadding = false
+            includeFontPadding = true
         }
         coverBox.addView(
             durationText,
@@ -109,7 +109,7 @@ internal object SpaceVideoRowUi {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(context.dp(2).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
         }
         infoCol.addView(
             titleText,
@@ -137,7 +137,7 @@ internal object SpaceVideoRowUi {
             setTextColor(COLOR_MUTED)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }
         metaRow.addView(
             metaPrimaryText,
@@ -149,7 +149,7 @@ internal object SpaceVideoRowUi {
             fontFeatureSettings = "tnum"
             setTextColor(Ds.colors.subtle)
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(context.dp(6), 0, 0, 0)
         }
         metaRow.addView(

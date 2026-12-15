@@ -716,7 +716,7 @@ class PgcDetailActivity : Activity() {
             setTextColor(Color.WHITE); typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(4), dp(8), dp(4))
             background = Ds.pill(this@PgcDetailActivity, 0x33000000, 0x2EFFFFFF)
@@ -736,7 +736,7 @@ class PgcDetailActivity : Activity() {
             setTextColor(Color.WHITE); typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = Ds.pill(this@PgcDetailActivity, 0x33000000, 0x2EFFFFFF)
@@ -772,7 +772,7 @@ class PgcDetailActivity : Activity() {
             setTextColor(0xE6FFFFFF.toInt())
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER_VERTICAL
         }
         progressRow.addView(timeText, LinearLayout.LayoutParams(
@@ -836,7 +836,7 @@ class PgcDetailActivity : Activity() {
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            includeFontPadding = false
+            includeFontPadding = true
         }
         progressRow.addView(durationText, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT).apply {
@@ -996,7 +996,7 @@ class PgcDetailActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f)
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 1
             setTextColor(0xE6FFFFFF.toInt())
             setShadowLayer(dpf(2.5f), 0f, dpf(1f), 0x80000000.toInt())
@@ -1010,7 +1010,7 @@ class PgcDetailActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f)
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 1
             setTextColor(0xCCFFFFFF.toInt())
             setShadowLayer(dpf(2.5f), 0f, dpf(1f), 0x80000000.toInt())
@@ -1242,7 +1242,7 @@ class PgcDetailActivity : Activity() {
                     textSize = 12f
                     typeface = Ds.body(bold = true)
                     fontFeatureSettings = "tnum"
-                    includeFontPadding = false
+                    includeFontPadding = true
                     maxLines = 1
                     minWidth = dp(34)
                     tag = "label"
@@ -1254,7 +1254,7 @@ class PgcDetailActivity : Activity() {
                     textSize = 13f
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
-                    includeFontPadding = false
+                    includeFontPadding = true
                     setLineSpacing(dpf(2f), 1f)
                     tag = "title"
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -2760,7 +2760,7 @@ class PgcDetailActivity : Activity() {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (currentIndex >= 0) {
             header.addView(TextView(this).apply {
@@ -2768,7 +2768,7 @@ class PgcDetailActivity : Activity() {
                 textSize = 12f
                 typeface = Ds.body(bold = true)
                 fontFeatureSettings = "tnum"
-                includeFontPadding = false
+                includeFontPadding = true
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(COLOR_ROSE)
             }, LinearLayout.LayoutParams(
@@ -2780,7 +2780,7 @@ class PgcDetailActivity : Activity() {
             text = if (currentIndex >= 0) "· 全部 ›" else "共 ${episodes.size} 集 ›"
             textSize = 12f
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER_VERTICAL
             setTextColor(COLOR_MUTED)
             setPadding(dp(4), 0, 0, 0)
@@ -2839,7 +2839,7 @@ class PgcDetailActivity : Activity() {
                     minLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setLineSpacing(dpf(2f), 1f)
-                    includeFontPadding = false
+                    includeFontPadding = true
                 }
                 addView(titleTv, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -3080,7 +3080,7 @@ class PgcDetailActivity : Activity() {
                             maxLines = 2
                             ellipsize = android.text.TextUtils.TruncateAt.END
                             setLineSpacing(dpf(2f), 1f)
-                            includeFontPadding = false
+                            includeFontPadding = true
                         }
                         val sub = TextView(this@PgcDetailActivity).apply {
                             textSize = 11.5f

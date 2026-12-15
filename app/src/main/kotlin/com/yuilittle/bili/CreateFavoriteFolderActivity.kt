@@ -70,7 +70,7 @@ class CreateFavoriteFolderActivity : Activity() {
             textSize = 18f
             typeface = Ds.display(bold = true)
             setTextColor(c.text)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             leftMargin = dp(4)
         })
@@ -122,7 +122,7 @@ class CreateFavoriteFolderActivity : Activity() {
             textSize = 12.5f
             typeface = Ds.body()
             setTextColor(c.muted)
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 2
         }
         coverBox.addView(coverHintText, LinearLayout.LayoutParams(
@@ -144,7 +144,7 @@ class CreateFavoriteFolderActivity : Activity() {
             setTextColor(c.text)
             setHintTextColor(c.subtle)
             setSingleLine(true)
-            includeFontPadding = false
+            includeFontPadding = true
             background = Ds.card(this@CreateFavoriteFolderActivity, c.surface, c.lineSoft, Ds.Radius.control)
             setPadding(dp(14), dp(11), dp(14), dp(11))
             addTextChangedListener(object : TextWatcher {
@@ -172,7 +172,7 @@ class CreateFavoriteFolderActivity : Activity() {
             isSingleLine = false
             maxLines = 4
             gravity = Gravity.TOP
-            includeFontPadding = false
+            includeFontPadding = true
             background = Ds.card(this@CreateFavoriteFolderActivity, c.surface, c.lineSoft, Ds.Radius.control)
             setPadding(dp(14), dp(11), dp(14), dp(11))
         }
@@ -193,14 +193,14 @@ class CreateFavoriteFolderActivity : Activity() {
             textSize = 14f
             typeface = Ds.body(bold = true)
             setTextColor(c.text)
-            includeFontPadding = false
+            includeFontPadding = true
         })
         privacyText.addView(TextView(this).apply {
             text = "公开后其他人可以在你的主页看到"
             textSize = 11.5f
             typeface = Ds.body()
             setTextColor(c.muted)
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, dp(4), 0, 0)
         })
         privacyRow.addView(privacyText, LinearLayout.LayoutParams(
@@ -255,7 +255,7 @@ class CreateFavoriteFolderActivity : Activity() {
         textSize = 13f
         typeface = Ds.body(bold = true)
         setTextColor(COLOR_INK)
-        includeFontPadding = false
+        includeFontPadding = true
     }
 
     private fun updateCreateState() {

@@ -127,7 +127,7 @@ class InAppWebActivity : Activity() {
             setTextColor(c.muted)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             fontFeatureSettings = "tnum"
         }
         urlBox.addView(urlText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

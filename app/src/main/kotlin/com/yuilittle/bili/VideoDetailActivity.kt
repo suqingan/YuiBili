@@ -766,7 +766,7 @@ class VideoDetailActivity : Activity() {
             setTextColor(Color.WHITE); typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(4), dp(8), dp(4))
             background = Ds.pill(this@VideoDetailActivity, 0x33000000, 0x2EFFFFFF)
@@ -786,7 +786,7 @@ class VideoDetailActivity : Activity() {
             setTextColor(Color.WHITE); typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = Ds.pill(this@VideoDetailActivity, 0x33000000, 0x2EFFFFFF)
@@ -822,7 +822,7 @@ class VideoDetailActivity : Activity() {
             setTextColor(0xE6FFFFFF.toInt())
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER_VERTICAL
         }
         progressRow.addView(timeText, LinearLayout.LayoutParams(
@@ -886,7 +886,7 @@ class VideoDetailActivity : Activity() {
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            includeFontPadding = false
+            includeFontPadding = true
         }
         progressRow.addView(durationText, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT).apply {
@@ -1049,7 +1049,7 @@ class VideoDetailActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f)
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 1
             setTextColor(0xE6FFFFFF.toInt())
             setShadowLayer(dpf(2.5f), 0f, dpf(1f), 0x80000000.toInt())
@@ -1063,7 +1063,7 @@ class VideoDetailActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f)
             typeface = Ds.body(bold = true)
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 1
             setTextColor(0xCCFFFFFF.toInt())
             setShadowLayer(dpf(2.5f), 0f, dpf(1f), 0x80000000.toInt())
@@ -1295,7 +1295,7 @@ class VideoDetailActivity : Activity() {
                     textSize = 12f
                     typeface = Ds.body(bold = true)
                     fontFeatureSettings = "tnum"
-                    includeFontPadding = false
+                    includeFontPadding = true
                     maxLines = 1
                     minWidth = dp(34)
                     tag = "label"
@@ -1307,7 +1307,7 @@ class VideoDetailActivity : Activity() {
                     textSize = 13f
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
-                    includeFontPadding = false
+                    includeFontPadding = true
                     setLineSpacing(dpf(2f), 1f)
                     tag = "title"
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -2557,7 +2557,7 @@ class VideoDetailActivity : Activity() {
             setTextColor(if (isCurrent) COLOR_ROSE else COLOR_INK)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(dpf(2f), 1f)
         })
         infoCol.addView(TextView(this).apply {
@@ -3140,7 +3140,7 @@ class VideoDetailActivity : Activity() {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }
         titleClip = FrameLayout(this).apply {
             clipChildren = true
@@ -3480,14 +3480,14 @@ class VideoDetailActivity : Activity() {
             textSize = 14f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(this).apply {
             text = "${currentIndex + 1}/${parts.size} · 全部 ›"
             textSize = 12f
             typeface = Ds.body(bold = true)
             setTextColor(COLOR_ROSE)
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener {
@@ -3535,7 +3535,7 @@ class VideoDetailActivity : Activity() {
                 typeface = Ds.body(bold = true)
                 fontFeatureSettings = "tnum"
                 setTextColor(if (isCurrent) COLOR_ROSE else COLOR_MUTED)
-                includeFontPadding = false
+                includeFontPadding = true
                 if (isCurrent) setCompoundDrawablesWithIntrinsicBounds(
                     PlayingBarsDrawable(COLOR_ROSE, dp(11)), null, null, null
                 )
@@ -3548,7 +3548,7 @@ class VideoDetailActivity : Activity() {
                 setTextColor(if (isCurrent) COLOR_ROSE else COLOR_INK)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                includeFontPadding = false
+                includeFontPadding = true
                 maxWidth = dp(if (LayoutMode.isWideScreen(this@VideoDetailActivity)) 240 else 168)
                 setPadding(dp(6), 0, 0, 0)
             })
@@ -3663,7 +3663,7 @@ class VideoDetailActivity : Activity() {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         // 收藏夹播放态：四种播放模式切换（放在下方区块，不放进控制面板）
         if (favorite != null) {
@@ -3671,7 +3671,7 @@ class VideoDetailActivity : Activity() {
                 text = favoritePlayMode.label()
                 textSize = 11.5f
                 typeface = Ds.body(bold = true)
-                includeFontPadding = false
+                includeFontPadding = true
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(COLOR_ROSE)
                 background = Ds.pill(this@VideoDetailActivity, COLOR_ROSE_SOFT)
@@ -3698,7 +3698,7 @@ class VideoDetailActivity : Activity() {
                 textSize = 12f
                 typeface = Ds.body(bold = true)
                 fontFeatureSettings = "tnum"
-                includeFontPadding = false
+                includeFontPadding = true
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(COLOR_ROSE)
             }, LinearLayout.LayoutParams(
@@ -3710,7 +3710,7 @@ class VideoDetailActivity : Activity() {
             text = if (currentIndex >= 0) "· 全部 ›" else "共 ${episodes.size} 集 ›"
             textSize = 12f
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             gravity = Gravity.CENTER_VERTICAL
             setTextColor(COLOR_MUTED)
             setPadding(dp(4), 0, 0, 0)
@@ -3769,7 +3769,7 @@ class VideoDetailActivity : Activity() {
                     minLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setLineSpacing(dpf(2f), 1f)
-                    includeFontPadding = false
+                    includeFontPadding = true
                 }
                 addView(titleTv, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -4014,7 +4014,7 @@ class VideoDetailActivity : Activity() {
                             maxLines = 2
                             ellipsize = android.text.TextUtils.TruncateAt.END
                             setLineSpacing(dpf(2f), 1f)
-                            includeFontPadding = false
+                            includeFontPadding = true
                         }
                         val sub = TextView(this@VideoDetailActivity).apply {
                             textSize = 11.5f

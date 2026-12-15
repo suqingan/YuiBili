@@ -76,7 +76,7 @@ class FavoriteSearchActivity : Activity() {
             textSize = 14f
             typeface = Ds.body()
             gravity = Gravity.CENTER_VERTICAL
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(COLOR_INK)
             setHintTextColor(COLOR_MUTED)
             background = null
@@ -291,7 +291,7 @@ class FavoriteSearchActivity : Activity() {
                     setTextColor(Color.WHITE)
                     background = rounded(0xA6000000.toInt(), dp(5))
                     setPadding(dp(5), dp(2), dp(5), dp(2))
-                    includeFontPadding = false
+                    includeFontPadding = true
                 },
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,

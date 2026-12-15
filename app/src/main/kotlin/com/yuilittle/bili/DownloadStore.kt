@@ -18,6 +18,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
@@ -1355,6 +1356,14 @@ object DownloadManager {
                 MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "image/jpeg"
             }
             val display = sanitizeFileName(task.title.ifBlank { src.nameWithoutExtension }) + ".$ext"
+            // 用户自选了下载位置（SAF 文件夹）：视频直接写入所选目录，不再进相册默认目录。
+            if (isVideo) {
+                val tree = DownloadLocationStore.treeUri(ctx)
+                if (tree != null) {
+                    exportToTree(ctx, task, src, tree, mime, display)
+                    return
+                }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                                  else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -1409,6 +1418,64 @@ object DownloadManager {
         }
     }
 
+    /** 将视频写入用户通过系统文件夹选择器指定的目录（SAF），重名时自动追加序号。 */
+    private fun exportToTree(ctx: Context, task: Task, src: File, tree: Uri, mime: String, display: String) {
+        val resolver = ctx.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(tree)
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, treeDocId)
+        val ext = display.substringAfterLast('.', "mp4")
+        val base = display.substringBeforeLast('.')
+        val existing = queryTreeChildren(resolver, tree, treeDocId)
+        var targetName = display
+        var suffix = 1
+        while (existing.contains(targetName)) {
+            targetName = "$base (${suffix++}).$ext"
+        }
+        val outUri = try {
+            DocumentsContract.createDocument(resolver, parent, mime, targetName)
+        } catch (error: Exception) {
+            Log.w("Downloads", "Unable to create document in selected folder", error)
+            null
+        } ?: return
+        var published = false
+        try {
+            val output = resolver.openOutputStream(outUri) ?: return
+            output.use { out -> src.inputStream().use { input -> input.copyTo(out) } }
+            if (task.cancelRequested) return
+            task.galleryExports.addIfAbsent(outUri.toString())
+            published = true
+            save()
+        } catch (error: java.io.IOException) {
+            Log.w("Downloads", "Unable to write downloaded media to selected folder", error)
+        } catch (error: SecurityException) {
+            Log.w("Downloads", "Selected folder permission denied", error)
+        } finally {
+            if (!published) runCatching { DocumentsContract.deleteDocument(resolver, outUri) }
+        }
+    }
+
+    /** 列出目标文件夹下已有的文件名，避免覆盖同名文件。 */
+    private fun queryTreeChildren(
+        resolver: android.content.ContentResolver,
+        tree: Uri,
+        treeDocId: String
+    ): Set<String> {
+        val names = HashSet<String>()
+        runCatching {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeDocId)
+            resolver.query(
+                childrenUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    cursor.getString(0)?.let { names += it }
+                }
+            }
+        }
+        return names
+    }
+
     private fun sanitizeFileName(name: String): String =
         name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(80).ifBlank { "video" }
 
@@ -1418,7 +1485,7 @@ object DownloadManager {
         for (entry in t.galleryExports) {
             try {
                 when {
-                    entry.startsWith("content://media/") -> ctx.contentResolver.delete(Uri.parse(entry), null, null)
+                    entry.startsWith("content://") -> ctx.contentResolver.delete(Uri.parse(entry), null, null)
                     entry.startsWith("file://") -> Uri.parse(entry).path?.let { File(it).delete() }
                     '|' in entry -> deleteMediaEntry(ctx, entry.substringBefore('|'), entry.substringAfter('|'))
                 }

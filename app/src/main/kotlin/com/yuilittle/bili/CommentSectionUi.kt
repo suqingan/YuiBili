@@ -145,7 +145,7 @@ internal object CommentSectionUi {
                 textSize = 13.5f
                 typeface = Ds.display(bold = true)
                 setTextColor(COLOR_INK)
-                includeFontPadding = false
+                includeFontPadding = true
             }
             addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
@@ -154,7 +154,7 @@ internal object CommentSectionUi {
                 text = "按热度"
                 textSize = 12f
                 typeface = Ds.body(bold = true)
-                includeFontPadding = false
+                includeFontPadding = true
                 setTextColor(COLOR_MUTED)
             }
             sortPill = LinearLayout(context).apply {
@@ -252,7 +252,7 @@ internal object CommentSectionUi {
                     textSize = 11.5f
                     typeface = Ds.body(bold = false)
                     fontFeatureSettings = "tnum"
-                    includeFontPadding = false
+                    includeFontPadding = true
                     setTextColor(Ds.colors.muted)
                 }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                     leftMargin = Ds.dp(context, 4).toInt()
@@ -346,7 +346,7 @@ internal object CommentSectionUi {
             })
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             // 留出 UP/楼主 徽标宽度，防止超长昵称把紧随其后的徽标挤出可视区域
             maxWidth = activity.resources.displayMetrics.widthPixels - activity.dp(170)
             if (comment.userMid > 0L) {
@@ -393,7 +393,7 @@ internal object CommentSectionUi {
             text = metaText
             textSize = 11.5f
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(c.subtle)
             setPadding(0, activity.dp(3), 0, 0)
         }, LinearLayout.LayoutParams(
@@ -479,7 +479,7 @@ internal object CommentSectionUi {
                 textSize = 12f
                 typeface = Ds.body(bold = true)
                 fontFeatureSettings = "tnum"
-                includeFontPadding = false
+                includeFontPadding = true
                 setTextColor(COLOR_ROSE)
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -508,7 +508,7 @@ internal object CommentSectionUi {
         text = label
         textSize = 10f
         typeface = Ds.body(bold = true)
-        includeFontPadding = false
+        includeFontPadding = true
         setTextColor(COLOR_ROSE)
         background = Ds.pill(activity, COLOR_ROSE_SOFT, COLOR_ROSE and 0x33FFFFFF, Ds.hairline(activity))
         gravity = Gravity.CENTER
@@ -810,7 +810,7 @@ internal object CommentSectionUi {
         textSize = 9.5f
         typeface = Ds.body(bold = true)
         setTextColor(Color.WHITE)
-        includeFontPadding = false
+        includeFontPadding = true
         background = Ds.card(activity, COLOR_ROSE, 0, radiusDp = 4, borderPx = 0)
         gravity = Gravity.CENTER
         setPadding(activity.dp(5), activity.dp(2), activity.dp(5), activity.dp(2))

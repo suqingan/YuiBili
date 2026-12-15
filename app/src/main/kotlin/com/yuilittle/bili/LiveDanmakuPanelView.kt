@@ -49,7 +49,7 @@ internal class LiveDanmakuPanelView(context: Context) : LinearLayout(context) {
             textSize = 13f
             typeface = Ds.body(true)
             setTextColor(Color.WHITE)
-            includeFontPadding = false
+            includeFontPadding = true
         }
         header.addView(titleText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
@@ -61,7 +61,7 @@ internal class LiveDanmakuPanelView(context: Context) : LinearLayout(context) {
             typeface = Ds.body(true)
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(dp(8), 0, dp(8), dp(4))
             isClickable = true
             Ds.bindPressFeedback(this, 0.88f)
@@ -141,7 +141,7 @@ internal class LiveDanmakuPanelView(context: Context) : LinearLayout(context) {
             textSize = 12.5f
             typeface = Ds.body()
             setLineSpacing(dp(2).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, dp(3), 0, dp(3))
             val builder = SpannableStringBuilder()
             val name = item.user.ifBlank { "匿名用户" }

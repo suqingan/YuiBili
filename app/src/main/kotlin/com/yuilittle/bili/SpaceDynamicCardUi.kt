@@ -201,7 +201,7 @@ internal object SpaceDynamicCardUi {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         })
         val timeText = formatDynamicTime(item.pubTs, item.pubTime)
         val kindTag = when (item.kind) {
@@ -218,7 +218,7 @@ internal object SpaceDynamicCardUi {
                 setTextColor(Ds.colors.subtle)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                includeFontPadding = false
+                includeFontPadding = true
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -234,7 +234,7 @@ internal object SpaceDynamicCardUi {
                 setTextColor(COLOR_ROSE)
                 background = rounded(COLOR_ROSE_SOFT, activity.dp(6))
                 setPadding(activity.dp(7), activity.dp(2), activity.dp(7), activity.dp(2))
-                includeFontPadding = false
+                includeFontPadding = true
             })
         }
         body.addView(headerRow, LinearLayout.LayoutParams(
@@ -252,7 +252,7 @@ internal object SpaceDynamicCardUi {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 setLineSpacing(activity.dp(2f), 1f)
-                includeFontPadding = false
+                includeFontPadding = true
                 if (supportsDetail) {
                     isClickable = true
                     setOnClickListener { openDetailAction() }
@@ -501,7 +501,7 @@ internal object SpaceDynamicCardUi {
                     setTextColor(0xFFFFFFFF.toInt())
                     background = rounded(0x99000000.toInt(), activity.dp(6))
                     setPadding(activity.dp(7), activity.dp(3), activity.dp(7), activity.dp(3))
-                    includeFontPadding = false
+                    includeFontPadding = true
                 }, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -664,7 +664,7 @@ internal object SpaceDynamicCardUi {
                     setTextColor(0xFFFFFFFF.toInt())
                     background = rounded(0x88000000.toInt(), activity.dp(4))
                     setPadding(activity.dp(6), activity.dp(2), activity.dp(6), activity.dp(2))
-                    includeFontPadding = false
+                    includeFontPadding = true
                 }, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -681,7 +681,7 @@ internal object SpaceDynamicCardUi {
                     typeface = Ds.body(bold = true)
                     fontFeatureSettings = "tnum"
                     setTextColor(0xF0FFFFFF.toInt())
-                    includeFontPadding = false
+                    includeFontPadding = true
                 })
             }
             coverFrame.addView(badgeRow, FrameLayout.LayoutParams(
@@ -704,7 +704,7 @@ internal object SpaceDynamicCardUi {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(activity.dp(2.5f), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -785,7 +785,7 @@ internal object SpaceDynamicCardUi {
                 setTextColor(0xFFFFFFFF.toInt())
                 background = rounded(0x99000000.toInt(), activity.dp(4))
                 setPadding(activity.dp(4), activity.dp(1), activity.dp(4), activity.dp(1))
-                includeFontPadding = false
+                includeFontPadding = true
             }, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -806,7 +806,7 @@ internal object SpaceDynamicCardUi {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(activity.dp(2).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -823,7 +823,7 @@ internal object SpaceDynamicCardUi {
             fontFeatureSettings = "tnum"
             setTextColor(Ds.colors.subtle)
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
         })
         box.addView(infoCol, LinearLayout.LayoutParams(0, coverH, 1f))
 
@@ -883,7 +883,7 @@ internal object SpaceDynamicCardUi {
             setTextColor(0xFFFFFFFF.toInt())
             background = rounded(COLOR_ROSE, activity.dp(6))
             setPadding(activity.dp(7), activity.dp(2), activity.dp(7), activity.dp(2))
-            includeFontPadding = false
+            includeFontPadding = true
         }, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -914,7 +914,7 @@ internal object SpaceDynamicCardUi {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(activity.dp(2).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
         })
         val metaParts = ArrayList<String>(2)
         if (live.areaName.isNotBlank()) metaParts += live.areaName
@@ -927,7 +927,7 @@ internal object SpaceDynamicCardUi {
             setTextColor(Ds.colors.subtle)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -942,7 +942,7 @@ internal object SpaceDynamicCardUi {
             setTextColor(0xFFFFFFFF.toInt())
             background = Ds.pill(activity, COLOR_ROSE)
             setPadding(activity.dp(14), activity.dp(7), activity.dp(14), activity.dp(7))
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener { openLive() }
@@ -1040,7 +1040,7 @@ internal object SpaceDynamicCardUi {
                 fontFeatureSettings = "tnum"
                 setTextColor(Ds.colors.subtle)
                 maxLines = 1
-                includeFontPadding = false
+                includeFontPadding = true
             })
             row.addView(cell, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,

@@ -344,7 +344,7 @@ class PgcListActivity : Activity() {
                 setTextColor(Ds.colors.text)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                includeFontPadding = false
+                includeFontPadding = true
                 setLineSpacing(dp(1).toFloat(), 1f)
                 setPadding(0, dp(5), 0, 0)
             })
@@ -356,7 +356,7 @@ class PgcListActivity : Activity() {
                     setTextColor(Ds.colors.muted)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    includeFontPadding = false
+                    includeFontPadding = true
                     setPadding(0, dp(2), 0, 0)
                 })
             }

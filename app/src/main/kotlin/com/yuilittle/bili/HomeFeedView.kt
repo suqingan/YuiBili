@@ -214,7 +214,7 @@ class HomeFeedView(context: Context, refreshOnEntry: Boolean, restoredState: Bun
             typeface = Ds.body()
             gravity = Gravity.CENTER_VERTICAL
             setTextColor(COLOR_MUTED)
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = false
         }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         setOnClickListener {

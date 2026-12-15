@@ -119,7 +119,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             text = LayoutMode.current.label
             textSize = 13f
             typeface = Ds.body(true)
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(COLOR_INK)
         }
         val dropdownAnchor = LinearLayout(context).apply {
@@ -277,7 +277,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             letterSpacing = -0.02f
             gravity = Gravity.CENTER
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(Ds.Space.md)
         })
@@ -382,7 +382,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             typeface = Ds.body()
             gravity = Gravity.CENTER
             setTextColor(COLOR_MUTED)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
         })
@@ -805,7 +805,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         typeface = Ds.body(true)
         letterSpacing = 0.12f
         setTextColor(Ds.colors.subtle)
-        includeFontPadding = false
+        includeFontPadding = true
         setPadding(dp(4), 0, 0, 0)
     }
 
@@ -1205,7 +1205,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         setTextColor(textColor)
         background = rounded(fill, dp(6))
         setPadding(dp(7), dp(2), dp(7), dp(2))
-        includeFontPadding = false
+        includeFontPadding = true
     }
 
     private fun buildStat(
@@ -1221,7 +1221,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
                 textSize = 16f
                 typeface = Ds.display(bold = true)
                 setTextColor(COLOR_INK)
-                includeFontPadding = false
+                includeFontPadding = true
             }
             addView(valueView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             addView(TextView(context).apply {
@@ -1229,7 +1229,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
                 textSize = 11f
                 typeface = Ds.body()
                 setTextColor(COLOR_MUTED)
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(0, dp(4), 0, 0)
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             if (onClick != null) {

@@ -372,7 +372,7 @@ internal object DownloadUiShared {
             setTextColor(c.text)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(context.dp(1).toFloat(), 1f)
         })
         val isAllDone = completedCount == groupTasks.size

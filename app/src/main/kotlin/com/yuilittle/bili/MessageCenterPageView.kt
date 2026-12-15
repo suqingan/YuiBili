@@ -59,7 +59,7 @@ internal class MessageCenterPageView(
             textSize = 19f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(bar, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -93,7 +93,7 @@ internal class MessageCenterPageView(
             textSize = 14.5f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }
         sectionRow.addView(sectionTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         backToSessions = TextView(context).apply {
@@ -157,14 +157,14 @@ internal class MessageCenterPageView(
             gravity = Gravity.CENTER
             setTextColor(accent)
             background = Ds.pill(context, blendOnSurface(accent))
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(dp(38), dp(38)))
         val caption = TextView(context).apply {
             text = label
             textSize = 12f
             typeface = Ds.body(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         }
         box.addView(caption, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -311,7 +311,7 @@ internal class MessageCenterPageView(
             setTextColor(COLOR_MUTED)
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(56), dp(24), dp(56))
-            includeFontPadding = false
+            includeFontPadding = true
             if (clickable) {
                 isClickable = true
                 Ds.bindPressFeedback(this, 0.96f)
@@ -387,7 +387,7 @@ internal class MessageCenterPageView(
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (item.timeText.isNotBlank()) {
             titleRow.addView(TextView(context).apply {
@@ -396,7 +396,7 @@ internal class MessageCenterPageView(
                 typeface = Ds.body()
                 fontFeatureSettings = "tnum"
                 setTextColor(Ds.colors.subtle)
-                includeFontPadding = false
+                includeFontPadding = true
             })
         }
         col.addView(titleRow, LinearLayout.LayoutParams(
@@ -415,7 +415,7 @@ internal class MessageCenterPageView(
             setTextColor(COLOR_MUTED)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (item.unread > 0) {
             contentRow.addView(View(context).apply { background = Ds.circle(COLOR_ROSE) },

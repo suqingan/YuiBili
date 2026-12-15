@@ -442,7 +442,7 @@ class LiveRoomActivity : Activity() {
             textSize = 11f
             typeface = Ds.body(true)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(Color.WHITE)
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = Ds.pill(this@LiveRoomActivity, 0x33000000, 0x2EFFFFFF)
@@ -464,7 +464,7 @@ class LiveRoomActivity : Activity() {
             gravity = Gravity.CENTER
             fontFeatureSettings = "tnum"
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(Color.WHITE)
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = Ds.pill(this@LiveRoomActivity, 0x33000000, 0x2EFFFFFF)
@@ -569,7 +569,7 @@ class LiveRoomActivity : Activity() {
             textSize = 11.5f
             typeface = Ds.body(true)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(Color.WHITE)
             background = Ds.pill(this@LiveRoomActivity, COLOR_ROSE)
             setPadding(dp(12), dp(5), dp(12), dp(5))
@@ -586,7 +586,7 @@ class LiveRoomActivity : Activity() {
             textSize = 20f
             typeface = Ds.body(true)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(Color.WHITE)
             background = Ds.circle(0x40000000)
             isClickable = true
@@ -656,7 +656,7 @@ class LiveRoomActivity : Activity() {
             textSize = 11.5f
             typeface = Ds.body(true)
             gravity = Gravity.CENTER_VERTICAL
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(0xE6FFFFFF.toInt())
             background = Ds.pill(this@LiveRoomActivity, 0x33FFFFFF, 0x2EFFFFFF)
             setPadding(dp(13), dp(7), dp(13), dp(7))
@@ -680,7 +680,7 @@ class LiveRoomActivity : Activity() {
             typeface = Ds.body(true)
             gravity = Gravity.CENTER
             fontFeatureSettings = "tnum"
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(Color.WHITE)
             background = Ds.pill(this@LiveRoomActivity, 0x33000000, 0x2EFFFFFF)
             setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -797,7 +797,7 @@ class LiveRoomActivity : Activity() {
         val row = TextView(this).apply {
             textSize = 12f
             typeface = Ds.body()
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(dp(2).toFloat(), 1f)
             maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
@@ -1607,7 +1607,7 @@ class LiveRoomActivity : Activity() {
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener {

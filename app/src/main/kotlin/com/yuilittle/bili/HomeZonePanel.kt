@@ -161,7 +161,7 @@ internal class HomeZonePanel(context: Context) : FrameLayout(context) {
             textSize = 16f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, dp(10), 0, 0)
         })
         card.addView(TextView(context).apply {
@@ -169,7 +169,7 @@ internal class HomeZonePanel(context: Context) : FrameLayout(context) {
             textSize = 11f
             typeface = Ds.body()
             setTextColor(COLOR_MUTED)
-            includeFontPadding = false
+            includeFontPadding = true
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, dp(3), 0, 0)

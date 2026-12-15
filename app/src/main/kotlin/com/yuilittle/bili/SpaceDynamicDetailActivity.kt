@@ -268,7 +268,7 @@ class SpaceDynamicDetailActivity : Activity() {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         })
         val timeText = SpaceDynamicCardUi.formatDynamicTime(item.pubTs, item.pubTime)
         if (timeText.isNotEmpty()) {
@@ -278,7 +278,7 @@ class SpaceDynamicDetailActivity : Activity() {
                 typeface = Ds.body()
                 setTextColor(Ds.colors.subtle)
                 maxLines = 1
-                includeFontPadding = false
+                includeFontPadding = true
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -293,7 +293,7 @@ class SpaceDynamicDetailActivity : Activity() {
                 setTextColor(COLOR_ROSE)
                 background = rounded(COLOR_ROSE_SOFT, dp(6))
                 setPadding(dp(7), dp(2), dp(7), dp(2))
-                includeFontPadding = false
+                includeFontPadding = true
             })
         }
         body.addView(authorRow, LinearLayout.LayoutParams(
@@ -361,7 +361,7 @@ class SpaceDynamicDetailActivity : Activity() {
                 typeface = Ds.body()
                 fontFeatureSettings = "tnum"
                 setTextColor(Ds.colors.subtle)
-                includeFontPadding = false
+                includeFontPadding = true
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -454,7 +454,7 @@ class SpaceDynamicDetailActivity : Activity() {
                         setTextColor(Color.WHITE)
                         background = rounded(0x99000000.toInt(), dp(6))
                         setPadding(dp(7), dp(3), dp(7), dp(3))
-                        includeFontPadding = false
+                        includeFontPadding = true
                     }, FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.WRAP_CONTENT,
                         FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -590,7 +590,7 @@ class SpaceDynamicDetailActivity : Activity() {
                 setTextColor(Color.WHITE)
                 background = rounded(0x99000000.toInt(), dp(4))
                 setPadding(dp(4), dp(1), dp(4), dp(1))
-                includeFontPadding = false
+                includeFontPadding = true
             }, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -611,7 +611,7 @@ class SpaceDynamicDetailActivity : Activity() {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(dp(2).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -627,7 +627,7 @@ class SpaceDynamicDetailActivity : Activity() {
             fontFeatureSettings = "tnum"
             setTextColor(Ds.colors.subtle)
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
         })
         box.addView(infoCol, LinearLayout.LayoutParams(0, coverH, 1f))
 

@@ -793,7 +793,7 @@ class ProfileSubActivity : Activity() {
                 textSize = 14f
                 typeface = Ds.body()
                 setTextColor(if (danger) c.accent else c.text)
-                includeFontPadding = false
+                includeFontPadding = true
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), dp(11), dp(14), dp(11))
                 isClickable = true
@@ -893,6 +893,14 @@ class ProfileSubActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_CREATE_FOLDER && resultCode == RESULT_OK && mode == MODE_FAVORITES) {
             loadFavorites(restoreScrollY = scroll.scrollY)
+        }
+        if (requestCode == REQUEST_PICK_DOWNLOAD_DIR && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                DownloadLocationStore.setTree(this, uri)
+                Toast.makeText(this, "下载位置已设为：${DownloadLocationStore.label(this)}", Toast.LENGTH_SHORT).show()
+                if (mode == MODE_SETTINGS) renderSettings()
+            }
         }
     }
 
@@ -1108,7 +1116,7 @@ class ProfileSubActivity : Activity() {
                 setTextColor(c.muted)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                includeFontPadding = false
+                includeFontPadding = true
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(6)
@@ -1120,7 +1128,7 @@ class ProfileSubActivity : Activity() {
             typeface = Ds.body()
             setTextColor(c.muted)
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = if (owner != null) dp(3) else dp(6)
@@ -1735,7 +1743,7 @@ class ProfileSubActivity : Activity() {
             typeface = Ds.body(bold = true)
             gravity = Gravity.CENTER
             setTextColor(c.text)
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener {
@@ -1758,7 +1766,7 @@ class ProfileSubActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = Ds.pill(this@ProfileSubActivity, c.danger)
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener { confirmBatchDelete() }
@@ -2176,7 +2184,7 @@ class ProfileSubActivity : Activity() {
             setTextColor(COLOR_ROSE)
             background = Ds.pill(this@ProfileSubActivity, COLOR_ROSE_SOFT)
             setPadding(dp(12), dp(4), dp(12), dp(4))
-            includeFontPadding = false
+            includeFontPadding = true
             Ds.bindPressFeedback(this, 0.95f)
             setOnClickListener {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -2805,14 +2813,328 @@ class ProfileSubActivity : Activity() {
         ) {
             CacheManagerActivity.open(this)
         }
+        cardDivider(storageCard)
+        choiceRow(
+            storageCard,
+            "下载保存位置",
+            DownloadLocationStore.label(this),
+            true,
+            "离线视频下载完成后导出的文件夹，默认保存到相册"
+        ) {
+            showDownloadLocationDialog()
+        }
         listBox.addView(sectionHeader("存储", 18))
         listBox.addView(storageCard)
         listBox.addView(hint("缓存清理不会影响登录状态、收藏与追番记录；离线下载内容需在「下载管理」里删除。"))
+        listBox.addView(hint("下载保存位置只影响新完成导出的视频；已下载到旧位置的文件不会自动搬移。"))
+
+        val networkCard = newCard()
+        choiceRow(
+            networkCard,
+            "CDN 线路",
+            CdnPrefs.mode(this).label,
+            true,
+            "视频播放与下载使用的 CDN 节点，可先测速再选择"
+        ) {
+            showCdnSettingsDialog()
+        }
+        listBox.addView(sectionHeader("网络", 18))
+        listBox.addView(networkCard)
+        listBox.addView(hint("CDN 线路切换后对新打开的视频与新建下载立即生效；测速会依次访问各节点并显示下载速度。"))
 
         animateRowIn(orientationCard, 0)
         animateRowIn(globalCard, 1)
         animateRowIn(homeTabCard, 2)
         animateRowIn(navCard, 3)
+        animateRowIn(storageCard, 4)
+        animateRowIn(networkCard, 5)
+    }
+
+    /** 系统文件夹选择器：为离线视频挑选导出目录（SAF，无需存储权限）。 */
+    @Suppress("DEPRECATION")
+    private fun pickDownloadFolder() {
+        runCatching {
+            startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    )
+                },
+                REQUEST_PICK_DOWNLOAD_DIR
+            )
+        }.onFailure {
+            Toast.makeText(this, "没有可用的文件选择器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 下载保存位置弹窗：默认相册目录 / 自选系统文件夹。 */
+    private fun showDownloadLocationDialog() {
+        val dialog = Dialog(this)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(0x00000000))
+        val custom = DownloadLocationStore.isCustom(this)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ds.card(this@ProfileSubActivity, COLOR_CARD, null, Ds.Radius.dialog)
+            setPadding(dp(14), dp(14), dp(14), dp(10))
+        }
+        panel.addView(TextView(this).apply {
+            text = "下载保存位置"
+            textSize = 17f
+            typeface = Ds.body(true)
+            setTextColor(COLOR_INK)
+            includeFontPadding = true
+        })
+        panel.addView(TextView(this).apply {
+            text = "离线视频下载完成后导出到这里，默认保存到系统相册"
+            textSize = 11.5f
+            typeface = Ds.body()
+            setTextColor(COLOR_MUTED)
+            setPadding(0, dp(4), 0, dp(8))
+            includeFontPadding = true
+        })
+
+        fun optionRow(title: String, summary: String, selected: Boolean, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                isClickable = true
+                isFocusable = true
+                background = Ds.card(
+                    this@ProfileSubActivity,
+                    if (selected) COLOR_ROSE_SOFT else COLOR_CARD,
+                    null, Ds.Radius.control, 0
+                )
+                Ds.bindPressFeedback(this, 0.985f)
+                setOnClickListener { onClick() }
+            }
+            row.addView(TextView(this).apply {
+                text = title
+                textSize = 14.5f
+                typeface = Ds.body(selected)
+                setTextColor(if (selected) COLOR_ROSE else COLOR_INK)
+                includeFontPadding = true
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            row.addView(TextView(this).apply {
+                text = summary
+                textSize = 11.5f
+                typeface = Ds.body()
+                setTextColor(COLOR_MUTED)
+                setPadding(0, dp(2), 0, 0)
+                includeFontPadding = true
+            })
+            panel.addView(row, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) })
+        }
+
+        optionRow(
+            "默认（${DownloadLocationStore.DEFAULT_LABEL}）",
+            if (custom) "恢复为系统相册目录" else "当前使用",
+            !custom
+        ) {
+            DownloadLocationStore.clear(this)
+            dialog.dismiss()
+            Toast.makeText(this, "下载位置：${DownloadLocationStore.DEFAULT_LABEL}", Toast.LENGTH_SHORT).show()
+            renderSettings()
+        }
+        optionRow(
+            "选择其他文件夹…",
+            if (custom) "当前：${DownloadLocationStore.label(this)}" else "通过系统文件管理器指定任意目录",
+            custom
+        ) {
+            dialog.dismiss()
+            pickDownloadFolder()
+        }
+
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(ScrollView(this).apply {
+            addView(panel, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            ))
+        })
+        LayoutMode.applyDialogWidth(dialog, this, maxTabletDp = 420)
+        dialog.show()
+    }
+
+    private fun formatCdnSpeed(mbps: Float): String =
+        if (mbps < 0f) "未测速" else String.format(Locale.US, "%.1fMB/s", mbps)
+
+    /**
+     * CDN 设置弹窗：与第三方客户端一致的线路列表（单选项 + 实测速度），
+     * 点击立即切换线路，底部可一键测速刷新全部速度。
+     */
+    private fun showCdnSettingsDialog() {
+        val dialog = Dialog(this)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(0x00000000))
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ds.card(this@ProfileSubActivity, COLOR_CARD, null, Ds.Radius.dialog)
+            setPadding(dp(12), dp(14), dp(12), dp(10))
+        }
+        panel.addView(TextView(this).apply {
+            text = "CDN 设置"
+            textSize = 16.5f
+            typeface = Ds.body(true)
+            setTextColor(COLOR_INK)
+            setPadding(dp(4), 0, dp(4), 0)
+            includeFontPadding = true
+        })
+        panel.addView(TextView(this).apply {
+            text = "选中即切换线路；测速按当前网络依次采样各节点"
+            textSize = 11.5f
+            typeface = Ds.body()
+            setTextColor(COLOR_MUTED)
+            setPadding(dp(4), dp(3), dp(4), dp(6))
+            includeFontPadding = true
+        })
+
+        val indicators = HashMap<CdnPrefs.Mode, FrameLayout>()
+        val labels = HashMap<CdnPrefs.Mode, TextView>()
+        val speeds = HashMap<CdnPrefs.Mode, TextView>()
+        val strokePx = (1.6f * resources.displayMetrics.density).toInt().coerceAtLeast(2)
+
+        fun paintRadio(mode: CdnPrefs.Mode) {
+            val selected = CdnPrefs.mode(this) == mode
+            val box = indicators[mode] ?: return
+            box.removeAllViews()
+            box.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(strokePx, if (selected) COLOR_ROSE else COLOR_MUTED)
+            }
+            if (selected) {
+                box.addView(View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(COLOR_ROSE)
+                    }
+                }, FrameLayout.LayoutParams(dp(9), dp(9), Gravity.CENTER))
+            }
+            labels[mode]?.apply {
+                typeface = Ds.body(selected)
+                setTextColor(if (selected) COLOR_ROSE else COLOR_INK)
+            }
+        }
+
+        fun refreshAll() {
+            CdnPrefs.Mode.entries.forEach { mode ->
+                paintRadio(mode)
+                speeds[mode]?.text = formatCdnSpeed(CdnPrefs.speed(this, mode))
+            }
+        }
+
+        val rowBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        CdnPrefs.Mode.entries.forEach { mode ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                isClickable = true
+                isFocusable = true
+                Ds.bindPressFeedback(this, 0.985f)
+            }
+            val indicator = FrameLayout(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    setStroke(strokePx, COLOR_MUTED)
+                }
+            }
+            row.addView(indicator, LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(12) })
+            val label = TextView(this).apply {
+                text = mode.label
+                textSize = 14.5f
+                typeface = Ds.body(false)
+                setTextColor(COLOR_INK)
+                includeFontPadding = true
+            }
+            row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val speed = TextView(this).apply {
+                text = formatCdnSpeed(CdnPrefs.speed(this@ProfileSubActivity, mode))
+                textSize = 12f
+                typeface = Ds.body()
+                setTextColor(COLOR_MUTED)
+                includeFontPadding = true
+                setPadding(dp(8), 0, 0, 0)
+            }
+            row.addView(speed, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            row.setOnClickListener {
+                CdnPrefs.setMode(this, mode)
+                BiliPlayUrl.onCdnChanged()
+                paintRadio(mode)
+                Toast.makeText(this, "CDN 已切换至 ${mode.label}", Toast.LENGTH_SHORT).show()
+                renderSettings()
+            }
+            indicators[mode] = indicator
+            labels[mode] = label
+            speeds[mode] = speed
+            rowBox.addView(row, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        panel.addView(rowBox, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        val testBtn = TextView(this).apply {
+            text = if (CdnSpeedTest.isRunning()) "测速中…" else "开始测速"
+            textSize = 14f
+            typeface = Ds.body(true)
+            setTextColor(COLOR_ROSE)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(11), dp(10), dp(11))
+            includeFontPadding = true
+            isClickable = true
+            isFocusable = true
+            Ds.bindPressFeedback(this, 0.97f)
+        }
+        panel.addView(testBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+        testBtn.setOnClickListener {
+            if (CdnSpeedTest.isRunning()) {
+                Toast.makeText(this, "正在测速，请稍候…", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            testBtn.text = "测速中…"
+            CdnPrefs.Mode.entries.forEach { speeds[it]?.text = "测速中…" }
+            CdnSpeedTest.measureAll(
+                this,
+                onSpeed = { mode, mbps ->
+                    if (dialog.isShowing) speeds[mode]?.text = formatCdnSpeed(mbps)
+                },
+                onDone = { error ->
+                    if (error != null) Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+                    if (dialog.isShowing) {
+                        testBtn.text = "重新测速"
+                        refreshAll()
+                    }
+                }
+            )
+        }
+
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(ScrollView(this).apply {
+            addView(panel, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            ))
+        })
+        LayoutMode.applyDialogWidth(dialog, this, maxTabletDp = 400)
+        dialog.show()
+        refreshAll()
     }
 
     /** 用系统浏览器打开外部链接。 */
@@ -3224,7 +3546,7 @@ class ProfileSubActivity : Activity() {
                     setTextColor(Color.WHITE)
                     background = rounded(0xA6000000.toInt(), dp(5))
                     setPadding(dp(5), dp(2), dp(5), dp(2))
-                    includeFontPadding = false
+                    includeFontPadding = true
                 },
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -3529,6 +3851,7 @@ class ProfileSubActivity : Activity() {
         const val MODE_WATCH_LATER = "watchlater"
         const val EXTRA_FAV_MEDIA_ID = "fav_media_id"
         private const val REQUEST_CREATE_FOLDER = 4101
+        private const val REQUEST_PICK_DOWNLOAD_DIR = 4102
     }
 }
 

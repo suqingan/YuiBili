@@ -457,7 +457,7 @@ class SearchActivity : Activity() {
             textSize = SEARCH_BOX_TEXT_SIZE_SP
             typeface = Ds.body()
             gravity = Gravity.CENTER_VERTICAL
-            includeFontPadding = false
+            includeFontPadding = true
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextColor(COLOR_INK)
@@ -666,7 +666,7 @@ class SearchActivity : Activity() {
                 typeface = Ds.body(scope == searchScope)
                 gravity = Gravity.CENTER
                 maxLines = 1
-                includeFontPadding = false
+                includeFontPadding = true
                 setTextColor(if (scope == searchScope) COLOR_ROSE else COLOR_MUTED)
                 isClickable = true
                 isFocusable = true
@@ -777,7 +777,7 @@ class SearchActivity : Activity() {
                 typeface = Ds.body(mode == sortMode)
                 gravity = Gravity.CENTER
                 maxLines = 1
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(dp(12), 0, dp(12), 0)
                 isClickable = true
                 isFocusable = true
@@ -827,7 +827,7 @@ class SearchActivity : Activity() {
             textSize = 12.5f
             typeface = Ds.body()
             maxLines = 1
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(dp(5), 0, dp(3), 0)
         }
         durationChipChevron = Ds.toggleChevron(this, COLOR_MUTED, 1.6f, expanded = false)
@@ -919,7 +919,7 @@ class SearchActivity : Activity() {
                 textSize = 12.5f
                 typeface = Ds.body(selected)
                 gravity = Gravity.CENTER
-                includeFontPadding = false
+                includeFontPadding = true
                 setTextColor(if (selected) COLOR_ROSE else COLOR_INK)
                 background = if (selected) {
                     Ds.pill(this@SearchActivity, Ds.colors.accentSoft, COLOR_ROSE)
@@ -1473,14 +1473,14 @@ class SearchActivity : Activity() {
             textSize = 14f
             typeface = Ds.display(bold = true)
             setTextColor(Ds.colors.text)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         titleRow.addView(TextView(this).apply {
             id = PGC_COUNT_TITLE_ID
             textSize = 11.5f
             typeface = Ds.body()
             setTextColor(Ds.colors.muted)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         header.addView(titleRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -1678,7 +1678,7 @@ class SearchActivity : Activity() {
                 textSize = 9.5f
                 typeface = Ds.body(bold = true)
                 setTextColor(0xF5FFFFFF.toInt())
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(dp(5), dp(2), dp(5), dp(2))
                 background = Ds.pill(this@SearchActivity, 0xB318191C.toInt(), 0xB318191C.toInt())
             }
@@ -1693,7 +1693,7 @@ class SearchActivity : Activity() {
                 textSize = 11f
                 typeface = Ds.display(bold = true)
                 setTextColor(0xFFFFCA58.toInt())
-                includeFontPadding = false
+                includeFontPadding = true
                 fontFeatureSettings = "tnum"
                 setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.BLACK)
             }, FrameLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
@@ -1708,7 +1708,7 @@ class SearchActivity : Activity() {
             setTextColor(Ds.colors.text)
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(dp(2).toFloat(), 1f)
             setPadding(dp(7), dp(6), dp(7), 0)
         }
@@ -1725,7 +1725,7 @@ class SearchActivity : Activity() {
             setTextColor(Ds.colors.muted)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(dp(7), 0, dp(7), dp(5))
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         card.tag = PgcCardHolder(cover)
@@ -1912,7 +1912,7 @@ class SearchActivity : Activity() {
                 textSize = 9f
                 typeface = Ds.body(true)
                 setTextColor(Color.WHITE)
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(dp(5), dp(2), dp(5), dp(2))
                 background = Ds.pill(this@SearchActivity, 0xE6F04A5E.toInt())
             }, FrameLayout.LayoutParams(
@@ -1937,7 +1937,7 @@ class SearchActivity : Activity() {
             setTextColor(Ds.colors.text)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setLineSpacing(dp(2).toFloat(), 1f)
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -1953,7 +1953,7 @@ class SearchActivity : Activity() {
             setTextColor(Ds.colors.muted)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, dp(5), 0, 0)
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -2000,7 +2000,7 @@ class SearchActivity : Activity() {
             setTextColor(Ds.colors.text)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (item.live) {
             nameRow.addView(TextView(this).apply {
@@ -2010,7 +2010,7 @@ class SearchActivity : Activity() {
                 setTextColor(Ds.colors.danger)
                 background = Ds.pill(this@SearchActivity, Ds.colors.dangerSoft)
                 setPadding(dp(6), dp(1), dp(6), dp(1))
-                includeFontPadding = false
+                includeFontPadding = true
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
@@ -2029,7 +2029,7 @@ class SearchActivity : Activity() {
             setTextColor(Ds.colors.muted)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
             setPadding(0, dp(3), 0, 0)
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -2041,7 +2041,7 @@ class SearchActivity : Activity() {
                 setTextColor(Ds.colors.subtle)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(0, dp(2), 0, 0)
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))

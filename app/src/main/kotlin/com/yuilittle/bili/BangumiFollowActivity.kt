@@ -343,7 +343,7 @@ class BangumiFollowActivity : Activity() {
                 setTextColor(COLOR_INK)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                includeFontPadding = false
+                includeFontPadding = true
                 setPadding(0, dp(6), 0, dp(2))
             })
 

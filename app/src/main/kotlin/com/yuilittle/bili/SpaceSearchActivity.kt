@@ -285,7 +285,7 @@ class SpaceSearchActivity : Activity() {
             textSize = 14f
             typeface = Ds.body()
             gravity = Gravity.CENTER_VERTICAL
-            includeFontPadding = false
+            includeFontPadding = true
             setTextColor(COLOR_INK)
             setHintTextColor(COLOR_MUTED)
             background = null
@@ -364,7 +364,7 @@ class SpaceSearchActivity : Activity() {
             typeface = Ds.body(bold = true)
             setTextColor(COLOR_ROSE)
             gravity = Gravity.CENTER
-            includeFontPadding = false
+            includeFontPadding = true
             isClickable = true
             alpha = 0.45f
             Ds.bindPressFeedback(this, 0.92f)
@@ -394,7 +394,7 @@ class SpaceSearchActivity : Activity() {
             setTextColor(COLOR_INK)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val clearAllBtn = LinearLayout(this).apply {
@@ -419,7 +419,7 @@ class SpaceSearchActivity : Activity() {
             textSize = 12f
             typeface = Ds.body()
             setTextColor(Ds.colors.subtle)
-            includeFontPadding = false
+            includeFontPadding = true
         })
         historyHeaderRow.addView(clearAllBtn)
         panel.addView(
@@ -454,7 +454,7 @@ class SpaceSearchActivity : Activity() {
             textSize = 14f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
-            includeFontPadding = false
+            includeFontPadding = true
         })
         emptyHistoryCard.addView(TextView(this).apply {
             text = "可分别在「动态」与「视频」标签查看匹配结果，支持在视频中切换排序，或在动态里继续向更早记录翻找。"
@@ -462,7 +462,7 @@ class SpaceSearchActivity : Activity() {
             typeface = Ds.body()
             setTextColor(COLOR_MUTED)
             setLineSpacing(dp(4).toFloat(), 1f)
-            includeFontPadding = false
+            includeFontPadding = true
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -497,7 +497,7 @@ class SpaceSearchActivity : Activity() {
         setTextColor(COLOR_INK)
         background = Ds.pill(this@SpaceSearchActivity, COLOR_CARD, Ds.colors.lineSoft)
         setPadding(dp(14), dp(8), dp(14), dp(8))
-        includeFontPadding = false
+        includeFontPadding = true
         isClickable = true
         isFocusable = true
         maxLines = 1
@@ -524,7 +524,7 @@ class SpaceSearchActivity : Activity() {
             typeface = Ds.body()
             setTextColor(Ds.colors.subtle)
             setPadding(dp(16), dp(8), dp(16), dp(4))
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = View.GONE
         }
         page.addView(
@@ -560,7 +560,7 @@ class SpaceSearchActivity : Activity() {
                 typeface = Ds.body(bold = true)
                 setTextColor(COLOR_ROSE)
                 setPadding(dp(8), 0, 0, 0)
-                includeFontPadding = false
+                includeFontPadding = true
             })
         }
         dynamicFooterSpinner = dynamicFooter.getChildAt(0) as BrandSpinnerView
@@ -627,7 +627,7 @@ class SpaceSearchActivity : Activity() {
             typeface = Ds.body()
             setTextColor(Ds.colors.subtle)
             setPadding(dp(14), dp(8), dp(14), dp(2))
-            includeFontPadding = false
+            includeFontPadding = true
             visibility = View.GONE
         }
         page.addView(
@@ -693,7 +693,7 @@ class SpaceSearchActivity : Activity() {
                 typeface = Ds.body()
                 setTextColor(COLOR_MUTED)
                 setPadding(dp(8), 0, 0, 0)
-                includeFontPadding = false
+                includeFontPadding = true
             })
         }
         videoFooterSpinner = videoFooter.getChildAt(0) as BrandSpinnerView
