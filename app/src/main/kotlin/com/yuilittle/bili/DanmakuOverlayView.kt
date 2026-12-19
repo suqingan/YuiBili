@@ -42,6 +42,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private var settings = DanmakuSettingsStore.Snapshot()
+    private val filter = DanmakuFilter()
     private var isFullscreenMode = false
 
     // 当前活动分段数据（已按 progressMs 升序）
@@ -136,6 +137,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
     }
 
     init {
+        configureFilter(settings)
         isClickable = false
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -153,10 +155,27 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
         invalidate()
     }
 
+    private fun configureFilter(s: DanmakuSettingsStore.Snapshot) {
+        filter.configure(s.hideDuplicates, s.blockedWords)
+    }
+
     fun applySettings(next: DanmakuSettingsStore.Snapshot) {
         val prev = settings
         settings = next
+        val filterChanged = prev.hideDuplicates != next.hideDuplicates ||
+            prev.blockedWords != next.blockedWords
+        if (filterChanged) {
+            configureFilter(next)
+            if (!prev.hideDuplicates && next.hideDuplicates) {
+                clearActiveDanmaku()
+                filter.clearHistory()
+                if (segmentItems.isNotEmpty()) {
+                    nextEmitIndex = lowerBound(segmentItems, currentMediaMs.toInt())
+                }
+            }
+        }
         if (!next.enabled) {
+            filter.clearHistory()
             clearActiveDanmaku()
             stopFrameLoop()
             visibility = GONE
@@ -166,8 +185,8 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
 
         val mediaMs = currentMediaMs
 
-        // 类型 / 彩色屏蔽变化：立刻从屏幕上剔除被屏蔽项，其他弹幕保持不变
-        if (prev.blockScroll != next.blockScroll ||
+        // 类型 / 彩色 / 屏蔽词变化：立刻从屏幕上剔除被屏蔽项，其他弹幕保持不变
+        if (filterChanged || prev.blockScroll != next.blockScroll ||
             prev.blockTop != next.blockTop ||
             prev.blockBottom != next.blockBottom ||
             prev.blockColor != next.blockColor
@@ -222,6 +241,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
             if (drift < -1500.0) {
                 clearActiveDanmaku()
                 recentEmittedIds.clear()
+                filter.clearHistory()
                 nextEmitIndex = lowerBound(segmentItems, positionMs.toInt())
             }
         }
@@ -250,6 +270,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
         lastFrameNanos = 0L
         clearActiveDanmaku()
         recentEmittedIds.clear()
+        filter.clearHistory()
         rateWindowSec = -1L
         rateWindowEmitted = 0
         if (segmentItems.isNotEmpty()) {
@@ -267,6 +288,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
         syncTargetUptimeMs = 0L
         lastFrameNanos = 0L
         recentEmittedIds.clear()
+        filter.clearHistory()
         rateWindowSec = -1L
         rateWindowEmitted = 0
         clearActiveDanmaku()
@@ -342,6 +364,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
             if (mediaMsLong - item.progressMs > LATE_WINDOW_MS) continue
             if (isBlockedBySettings(item, settings)) continue
             if (item.id > 0L && recentEmittedIds.contains(item.id)) continue
+            if (filter.isDuplicate(item.text, item.progressMs)) continue
 
             val totalActive = activeScroll.size + activeTop.size + activeBottom.size
             if (totalActive >= maxActive || rateWindowEmitted >= maxPerSecond || frameEmitted >= MAX_EMIT_PER_FRAME) {
@@ -349,6 +372,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
             }
 
             if (tryAdmit(item, mediaMs, viewW, viewH)) {
+                filter.record(item.text, item.progressMs)
                 frameEmitted++
                 rateWindowEmitted++
                 if (item.id > 0L) recordEmittedId(item.id)
@@ -779,7 +803,7 @@ internal class DanmakuOverlayView(context: Context) : View(context) {
             DanmakuItem.MODE_SCROLL_ALT_3,
             DanmakuItem.MODE_SCROLL_REVERSE -> s.blockScroll
             else -> true
-        }
+        } || filter.blocks(item.text)
     }
 
     private fun clearActiveDanmaku() {

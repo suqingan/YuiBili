@@ -580,7 +580,7 @@ internal object VideoCardUi {
     }
 
     /** 封面左下角轻量圆角播放量小图标。 */
-    private class PlayCountIcon(context: Context) : View(context) {
+    class PlayCountIcon(context: Context) : View(context) {
         private val density = resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xF5FFFFFF.toInt()
@@ -613,7 +613,7 @@ internal object VideoCardUi {
     }
 
     /** 封面左下角轻量弹幕数小图标。 */
-    private class DanmakuCountIcon(context: Context) : View(context) {
+    class DanmakuCountIcon(context: Context) : View(context) {
         private val density = resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xF5FFFFFF.toInt()

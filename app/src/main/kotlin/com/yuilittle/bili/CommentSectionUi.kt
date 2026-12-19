@@ -317,6 +317,7 @@ internal object CommentSectionUi {
         avatarFrame.addView(avatar, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        AvatarVerification.bind(avatarFrame, comment.userMid, comment.verificationType)
         row.addView(avatarFrame, LinearLayout.LayoutParams(activity.dp(avatarSize), activity.dp(avatarSize)).apply {
             topMargin = activity.dp(2)
         })
@@ -1517,7 +1518,11 @@ internal object CommentSectionUi {
         jumpLinks: Map<String, String> = emptyMap(),
         titles: Map<String, String> = emptyMap()
     ): SpannableString {
-        val display = applyBiliTitles(content, titles)
+        val plainLinks = CommentLinkParser.findPlainLinks(content)
+        val available = if (titles.isEmpty() && plainLinks.isNotEmpty()) {
+            BiliLinkTitle.cachedTitles(plainLinks.map { it.url })
+        } else titles
+        val (display, links) = CommentLinkParser.displayLinks(content, available, plainLinks)
         val spannable = SpannableString(display)
         // 1. 表情优先落地，后续链接/@ 需避让其区间
         if (emotes.isNotEmpty()) {
@@ -1534,25 +1539,11 @@ internal object CommentSectionUi {
                 }
             }
         }
-        // 2. 网址链接（淡绿可点击）
-        applyLinkSpans(activity, display, spannable, jumpLinks, titles)
+        // 2. 网址 / BV 号（B 站视频淡蓝可直达，其余淡绿）
+        applyLinkSpans(activity, display, spannable, jumpLinks, links)
         // 3. @用户（淡蓝）
         applyMentionSpans(activity, display, spannable)
         return spannable
-    }
-
-    /** 把已取到标题的 B 站链接原文替换为标题文本（仅用于展示）。 */
-    private fun applyBiliTitles(content: String, titles: Map<String, String>): String {
-        if (titles.isEmpty()) return content
-        var result = content
-        titles.forEach { (url, title) ->
-            if (title.isBlank()) return@forEach
-            result = result.replace(url, title)
-            // 无协议写法的裸域名也一并替换
-            val bare = url.removePrefix("https://").removePrefix("http://")
-            if (bare != url) result = result.replace(bare, title)
-        }
-        return result
     }
 
     /** 子评论作者名：保持淡蓝色，点击进入该用户主页。 */
@@ -1576,33 +1567,24 @@ internal object CommentSectionUi {
         activity: Activity,
         content: String,
         spannable: SpannableString,
-        jumpLinks: Map<String, String> = emptyMap(),
-        titles: Map<String, String> = emptyMap()
+        jumpLinks: Map<String, String>,
+        links: List<CommentLinkParser.LinkMatch>
     ) {
         if (content.isBlank()) return
         val skip = ArrayList<IntRange>()
         // 表情区间优先，链接不能覆盖
         spannable.getSpans(0, spannable.length, EmoteImageSpan::class.java).forEach {
-            skip.add(spannable.getSpanStart(it)..spannable.getSpanEnd(it))
+            skip.add(spannable.getSpanStart(it) until spannable.getSpanEnd(it))
         }
-        // 0. 已换成标题的 B 站链接：点击仍跳原链接
-        titles.forEach { (url, title) ->
-            if (title.isBlank() || !CommentLinkParser.isSafeUrl(url)) return@forEach
-            var index = content.indexOf(title)
-            while (index >= 0) {
-                val end = index + title.length
-                val overlaps = skip.any { index < it.last + 1 && end - 1 >= it.first }
-                if (!overlaps) {
-                    spannable.setSpan(
-                        CommentWebLinkSpan(activity, url), index, end,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    skip.add(index until end)
-                }
-                index = content.indexOf(title, end)
-            }
+        for (link in links) {
+            if (skip.any { link.start <= it.last && link.end > it.first }) continue
+            spannable.setSpan(
+                CommentWebLinkSpan(activity, link.url, searchKeywordOf(link.url)),
+                link.start, link.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            skip.add(link.start until link.end)
         }
-        // 1. B 站富文本跳转（如「正片传送门」「收藏集」），优先于纯 URL 扫描
+        // 富文本标签可能与视频标题重名。
         jumpLinks.forEach { (label, url) ->
             if (label.isBlank() || !CommentLinkParser.isSafeUrl(url)) return@forEach
             var index = content.indexOf(label)
@@ -1618,14 +1600,6 @@ internal object CommentSectionUi {
                 }
                 index = content.indexOf(label, end)
             }
-        }
-        // 2. 纯文本 URL
-        CommentLinkParser.findPlainLinks(content, skip).forEach { link ->
-            spannable.setSpan(
-                CommentWebLinkSpan(activity, link.url, searchKeywordOf(link.url)),
-                link.start, link.end,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
         }
     }
 
@@ -1643,16 +1617,26 @@ internal object CommentSectionUi {
         val links = CommentLinkParser.findPlainLinks(content).filter {
             searchKeywordOf(it.url) == null && BiliLinkTitle.isBiliUrl(it.url) && !jumpLinks.values.contains(it.url)
         }
-        if (links.isEmpty()) return
+        val urls = links.map { it.url }.distinct()
+        if (urls.isEmpty()) return
         val bindTag = content.hashCode()
         tv.setTag(R.id.comment_title_bind_tag, bindTag)
-        BiliLinkTitle.resolveBatchAsync(links.map { it.url }) { titles ->
-            if (titles.isEmpty()) return@resolveBatchAsync
+        fun applyTitles(titles: Map<String, String>) {
+            if (titles.isEmpty()) return
             tv.post {
                 if (!tv.isAttachedToWindow || tv.getTag(R.id.comment_title_bind_tag) != bindTag) return@post
-                tv.text = commentSpannable(activity, content, emotes, jumpLinks = jumpLinks, titles = titles)
+                val combined = titles + BiliLinkTitle.cachedTitles(urls)
+                tv.text = commentSpannable(activity, content, emotes, jumpLinks = jumpLinks, titles = combined)
                 attachEmoteSpans(tv)
             }
+        }
+        val initial = BiliLinkTitle.cachedTitles(urls)
+        val original = tv.text.toString()
+        if (initial.isNotEmpty() && original != CommentLinkParser.displayLinks(content, initial, links).first) {
+            applyTitles(initial)
+        }
+        if (initial.size < urls.size) BiliLinkTitle.resolveBatchAsync(urls) { titles ->
+            if (titles != initial) applyTitles(titles)
         }
     }
 
@@ -1662,14 +1646,20 @@ internal object CommentSectionUi {
         private val url: String,
         private val searchKeyword: String? = null
     ) : android.text.style.ClickableSpan() {
+        private val bvid = BiliLinkTitle.videoId(url)
+
         override fun updateDrawState(ds: TextPaint) {
-            ds.color = Ds.colors.success
+            ds.color = if (bvid != null) Ds.colors.cold else Ds.colors.success
             ds.isUnderlineText = false
         }
 
         override fun onClick(widget: View) {
-            // 热词 / 搜索类链接走站内搜索页，不跳官方网页
-            if (searchKeyword != null) {
+            // BV 号 / B 站视频链接直接进应用内视频详情页
+            val video = bvid ?: BiliLinkTitle.videoId(url)
+            if (video != null) {
+                VideoDetailActivity.open(activity, video)
+            } else if (searchKeyword != null) {
+                // 热词 / 搜索类链接走站内搜索页，不跳官方网页
                 SearchActivity.openWithQuery(activity, searchKeyword)
             } else {
                 InAppWebActivity.open(activity, url)

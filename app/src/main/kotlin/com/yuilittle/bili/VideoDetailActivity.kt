@@ -3075,6 +3075,7 @@ class VideoDetailActivity : Activity() {
         if (item.ownerAvatar.isNotBlank()) {
             CoverLoader.load(avatar, item.ownerAvatar + "@52w_52h_1c.webp")
         }
+        AvatarVerification.bindProfile(avatar, item.ownerMid)
         upRow.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
         val upText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -6620,6 +6621,7 @@ class VideoDetailActivity : Activity() {
         super.onResume()
         // 从设置页改完方向返回时，重新应用锁定设置
         if (!isFullscreen) PlayerSettingsStore.applyPlaybackOrientation(this)
+        DanmakuSettingsStore.refreshWords()
         activityResumed = true
         backgroundSwitchLocked = false
         updateBackgroundPlayVisibility()

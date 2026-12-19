@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
 
 /**
@@ -31,6 +32,7 @@ class SpaceActivity : Activity() {
     private var mid = 0L
     private var initialName = ""
     private var initialFace = ""
+    private var initialVerificationType: Int? = null
     private var currentHeader: SpaceHeader? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -57,6 +59,8 @@ class SpaceActivity : Activity() {
     private lateinit var pager: RootPager
     private var coordinator: SpaceCoordinatorLayout? = null
     private var isTabletSplit = false
+    /** 平板双栏右栏的下拉刷新容器（无折叠逻辑）。 */
+    private var pullRefreshLayout: SpacePullRefreshLayout? = null
     private lateinit var refreshIndicator: BrandSpinnerView
     private var pullRefreshing = false
 
@@ -106,6 +110,7 @@ class SpaceActivity : Activity() {
         mid = intent.getLongExtra(EXTRA_MID, 0L)
         initialName = intent.getStringExtra(EXTRA_NAME).orEmpty().trim()
         initialFace = intent.getStringExtra(EXTRA_FACE).orEmpty().trim()
+        initialVerificationType = intent.getIntExtra(EXTRA_VERIFICATION_TYPE, -1).takeIf { it >= 0 }
         if (mid <= 0L) {
             finish()
             return
@@ -113,8 +118,43 @@ class SpaceActivity : Activity() {
         restoreState(savedInstanceState)
 
         val root = FrameLayout(this).apply { setBackgroundColor(COLOR_BACKGROUND) }
-        val topTint = if (Theme.isDark) 0xFF1E191E.toInt() else 0xFFFBF3F6.toInt()
+        val topTint = topBarTone()
         window?.statusBarColor = topTint
+
+        // tabStrip 需要先于顶栏创建：平板下它会直接嵌入顶栏同一行
+        heroCard = SpaceHeroCard(this, verticalLayout = isTabletSplit).apply {
+            onAvatarClick = {
+                val url = currentHeader?.face?.takeIf { it.isNotBlank() } ?: initialFace
+                if (url.isNotBlank()) {
+                    ImagePreviewDialog.show(this@SpaceActivity, listOf(url), 0) { msg -> showFeedback(msg) }
+                }
+            }
+            onFollowClick = { handleFollowTap() }
+            onLiveClick = { openLiveRoom() }
+            onFeedback = { msg -> showFeedback(msg) }
+        }
+
+        tabStrip = SpaceTabStrip(this, listOf("动态", "投稿"), tabletSearch = isTabletSplit).apply {
+            onTabSelected = { index -> pager.showPage(index, animate = true) }
+            onSearchClick = {
+                SpaceSearchActivity.open(
+                    context = this@SpaceActivity,
+                    mid = mid,
+                    upName = currentHeader?.name ?: initialName,
+                    initialTab = activeTab
+                )
+            }
+            onActionClick = { anchor ->
+                val entries = SpaceVideoOrder.entries
+                showAnchoredMenu(anchor, entries.map { it.label }, entries.indexOf(currentOrder)) { picked ->
+                    val next = entries.getOrNull(picked) ?: return@showAnchoredMenu
+                    if (next == currentOrder) return@showAnchoredMenu
+                    currentOrder = next
+                    updateTabSortChip()
+                    refreshVideos(forceRefresh = false, fromPull = false)
+                }
+            }
+        }
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(
@@ -131,32 +171,6 @@ class SpaceActivity : Activity() {
         )
 
         val stage = FrameLayout(this).apply { clipChildren = true }
-
-        heroCard = SpaceHeroCard(this).apply {
-            onAvatarClick = {
-                val url = currentHeader?.face?.takeIf { it.isNotBlank() } ?: initialFace
-                if (url.isNotBlank()) {
-                    ImagePreviewDialog.show(this@SpaceActivity, listOf(url), 0) { msg -> showFeedback(msg) }
-                }
-            }
-            onFollowClick = { handleFollowTap() }
-            onLiveClick = { openLiveRoom() }
-            onFeedback = { msg -> showFeedback(msg) }
-        }
-
-        tabStrip = SpaceTabStrip(this, listOf("动态", "投稿")).apply {
-            onTabSelected = { index -> pager.showPage(index, animate = true) }
-            onActionClick = { anchor ->
-                val entries = SpaceVideoOrder.entries
-                showAnchoredMenu(anchor, entries.map { it.label }, entries.indexOf(currentOrder)) { picked ->
-                    val next = entries.getOrNull(picked) ?: return@showAnchoredMenu
-                    if (next == currentOrder) return@showAnchoredMenu
-                    currentOrder = next
-                    updateTabSortChip()
-                    refreshVideos(forceRefresh = false, fromPull = false)
-                }
-            }
-        }
 
         pager = RootPager(this).apply {
             setOnPageScrollListener { progress -> tabStrip.setProgress(progress) }
@@ -185,24 +199,76 @@ class SpaceActivity : Activity() {
         pager.addPage(buildDynamicPage())
         pager.addPage(buildVideoPage())
 
-        // 手机和平板统一接入 SpaceCoordinatorLayout：上滑平滑折叠顶部资料卡，
-        // 并在顶栏返回按钮后方淡入 UP 主头像与昵称，同时保留顶部弹性下拉刷新。
-        val coord = SpaceCoordinatorLayout(this, heroCard, tabStrip, pager).apply {
-            activeListProvider = {
-                if (activeTab == 0) dynamicMasonryView ?: dynamicListView else videoListView
+        val leftPaneWidth = if (isTabletSplit) {
+            (resources.displayMetrics.widthPixels * 0.30f).toInt().coerceIn(dp(280), dp(360))
+        } else 0
+        if (isTabletSplit) {
+            // 平板双栏：左侧资料栏固定常驻（长内容可滚动），右侧为标签栏 + 分页 + 下拉刷新
+            val split = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(COLOR_BACKGROUND)
             }
-            onCollapseProgressChanged = { ratio -> updateTopBarIdentity(ratio) }
-            onPullChanged = { distance, armed -> updatePullIndicator(distance, armed) }
-            onRefreshRequested = { handlePullRefresh() }
-        }
-        coordinator = coord
-        stage.addView(
-            coord,
-            FrameLayout.LayoutParams(
+            val leftPane = FrameLayout(this).apply {
+                setBackgroundColor(COLOR_CARD)
+                addView(ScrollView(this@SpaceActivity).apply {
+                    isVerticalScrollBarEnabled = false
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    isFillViewport = true
+                    addView(heroCard, FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT
+                    ))
+                }, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                ))
+                addView(View(this@SpaceActivity).apply { setBackgroundColor(Ds.colors.lineSoft) },
+                    FrameLayout.LayoutParams(
+                        Ds.hairline(this@SpaceActivity), FrameLayout.LayoutParams.MATCH_PARENT,
+                        Gravity.END
+                    ))
+            }
+            split.addView(leftPane, LinearLayout.LayoutParams(
+                leftPaneWidth, LinearLayout.LayoutParams.MATCH_PARENT
+            ))
+            val rightPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            rightPane.addView(pager, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            val pull = SpacePullRefreshLayout(this, rightPane).apply {
+                activeListProvider = {
+                    if (activeTab == 0) dynamicMasonryView ?: dynamicListView else videoListView
+                }
+                onPullChanged = { distance, armed -> updatePullIndicator(distance, armed) }
+                onRefreshRequested = { handlePullRefresh() }
+            }
+            pullRefreshLayout = pull
+            split.addView(pull, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
+            ))
+            stage.addView(split, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        } else {
+            // 手机与窄屏：上滑折叠顶部资料卡，并在顶栏返回按钮后方淡入 UP 主头像与昵称
+            val coord = SpaceCoordinatorLayout(this, heroCard, tabStrip, pager).apply {
+                activeListProvider = {
+                    if (activeTab == 0) dynamicMasonryView ?: dynamicListView else videoListView
+                }
+                onCollapseProgressChanged = { ratio -> updateTopBarIdentity(ratio) }
+                onPullChanged = { distance, armed -> updatePullIndicator(distance, armed) }
+                onRefreshRequested = { handlePullRefresh() }
+            }
+            coordinator = coord
+            stage.addView(
+                coord,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
             )
-        )
+        }
 
         refreshIndicator = BrandSpinnerView(this, COLOR_ROSE, Color.WHITE).apply {
             visibility = View.INVISIBLE
@@ -214,6 +280,10 @@ class SpaceActivity : Activity() {
                 topMargin = dp(12)
             }
         )
+        if (isTabletSplit) {
+            // 右移半个左栏宽，使指示器落在右栏水平中心
+            refreshIndicator.translationX = leftPaneWidth / 2f
+        }
 
         column.addView(
             stage,
@@ -257,6 +327,7 @@ class SpaceActivity : Activity() {
         if (initialFace.isNotBlank()) {
             CoverLoader.load(topBarAvatar, initialFace, cropThumb = false, thumbEdge = 96, animate = false)
         }
+        AvatarVerification.bind(topBarAvatar, mid, initialVerificationType)
         tabStrip.post { tabStrip.setProgress(activeTab.toFloat()) }
         pager.showPage(activeTab, animate = false)
 
@@ -286,12 +357,22 @@ class SpaceActivity : Activity() {
             following = state.getLong(STATE_FOLLOWING, -1L).takeIf { it >= 0L },
             likes = state.getLong(STATE_LIKES, -1L).takeIf { it >= 0L },
             followState = FollowState.UNKNOWN,
-            isSelf = state.getBoolean(STATE_SELF, false)
+            isSelf = state.getBoolean(STATE_SELF, false),
+            verificationType = state.getInt(STATE_VERIFICATION, -1).takeIf { it >= 0 }
         )
     }
 
+    /**
+     * 顶栏与状态栏的统一基调色：平板为纯白，手机浅色保留原浅粉氛围。
+     */
+    private fun topBarTone(): Int = when {
+        Theme.isDark -> 0xFF1E191E.toInt()
+        isTabletSplit -> 0xFFFFFFFF.toInt()
+        else -> 0xFFFBF3F6.toInt()
+    }
+
     private fun buildTopBar(): LinearLayout {
-        val topTone = if (Theme.isDark) 0xFF1E191E.toInt() else 0xFFFBF3F6.toInt()
+        val topTone = topBarTone()
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -299,16 +380,36 @@ class SpaceActivity : Activity() {
             setBackgroundColor(topTone)
         }
         topBar = bar
-        bar.addView(
-            Ds.backIcon(this, COLOR_INK) { spaceFinishWithAnim() },
-            LinearLayout.LayoutParams(dp(40), dp(40))
-        )
 
+        // 平板：顶栏左段与左侧资料栏等宽，只放返回键，与下方左栏竖直对齐
+        val leftWidth = if (isTabletSplit) {
+            (resources.displayMetrics.widthPixels * 0.30f).toInt().coerceIn(dp(280), dp(360))
+        } else 0
+        if (isTabletSplit) {
+            val leftSegment = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            leftSegment.addView(
+                Ds.backIcon(this, COLOR_INK) { spaceFinishWithAnim() },
+                LinearLayout.LayoutParams(dp(40), dp(40))
+            )
+            bar.addView(leftSegment, LinearLayout.LayoutParams(
+                leftWidth, LinearLayout.LayoutParams.MATCH_PARENT
+            ))
+        } else {
+            bar.addView(
+                Ds.backIcon(this, COLOR_INK) { spaceFinishWithAnim() },
+                LinearLayout.LayoutParams(dp(40), dp(40))
+            )
+        }
+
+        // 平板双栏下资料常驻左栏，顶栏不再重复头像/昵称
         topBarIdentity = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            alpha = 0f
-            translationY = dp(6).toFloat()
+            alpha = if (isTabletSplit) 1f else 0f
+            translationY = if (isTabletSplit) 0f else dp(6).toFloat()
             setPadding(dp(4), 0, dp(8), 0)
             isClickable = true
             setOnClickListener { scrollCurrentTabToTop() }
@@ -318,11 +419,14 @@ class SpaceActivity : Activity() {
             background = Ds.circle(COLOR_SOFT_FILL)
             Ds.clipRounded(this, 999)
         }
-        topBarIdentity.addView(
-            topBarAvatar,
-            LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(8) }
-        )
+        if (!isTabletSplit) {
+            topBarIdentity.addView(
+                topBarAvatar,
+                LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(8) }
+            )
+        }
         topBarTitle = TextView(this).apply {
+            text = ""
             textSize = 15.5f
             typeface = Ds.display(bold = true)
             setTextColor(COLOR_INK)
@@ -337,36 +441,45 @@ class SpaceActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
-        bar.addView(topBarIdentity, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
 
-        val searchBtn = FrameLayout(this).apply {
-            isClickable = true
-            isFocusable = true
-            contentDescription = "搜索该用户的动态与投稿"
-            background = Ds.circle(COLOR_CARD, Ds.colors.lineSoft, Ds.hairline(this@SpaceActivity))
-            Ds.bindPressFeedback(this, 0.90f)
-            addView(
-                Ds.searchIcon(this@SpaceActivity, COLOR_INK, 1.85f),
-                FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER)
-            )
-            setOnClickListener {
-                SpaceSearchActivity.open(
-                    context = this@SpaceActivity,
-                    mid = mid,
-                    upName = currentHeader?.name ?: initialName,
-                    initialTab = activeTab
+        if (isTabletSplit) {
+            // 平板：返回按钮后直接接标签行（含搜索框与排序入口）
+            bar.addView(tabStrip, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
+            ))
+        } else {
+            bar.addView(topBarIdentity, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
+            ))
+            val searchBtn = FrameLayout(this).apply {
+                isClickable = true
+                isFocusable = true
+                contentDescription = "搜索该用户的动态与投稿"
+                background = Ds.circle(COLOR_CARD, Ds.colors.lineSoft, Ds.hairline(this@SpaceActivity))
+                Ds.bindPressFeedback(this, 0.90f)
+                addView(
+                    Ds.searchIcon(this@SpaceActivity, COLOR_INK, 1.85f),
+                    FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER)
                 )
+                setOnClickListener {
+                    SpaceSearchActivity.open(
+                        context = this@SpaceActivity,
+                        mid = mid,
+                        upName = currentHeader?.name ?: initialName,
+                        initialTab = activeTab
+                    )
+                }
             }
+            bar.addView(
+                searchBtn,
+                LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(4) }
+            )
         }
-        bar.addView(
-            searchBtn,
-            LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(4) }
-        )
         return bar
     }
 
     private fun updateTopBarIdentity(collapseRatio: Float) {
-        val topTint = if (Theme.isDark) 0xFF1E191E.toInt() else 0xFFFBF3F6.toInt()
+        val topTint = topBarTone()
         val bgProgress = (collapseRatio / 0.7f).coerceIn(0f, 1f)
         val blended = blendColor(topTint, COLOR_CARD, bgProgress)
         topBar.setBackgroundColor(blended)
@@ -393,7 +506,7 @@ class SpaceActivity : Activity() {
         if (activeTab == 0 && dynamicMasonryView != null) {
             val m = dynamicMasonryView!!
             if (m.scrollY > 0) {
-                m.smoothScrollTo(0, 0)
+                m.returnToTop()
                 m.postDelayed({ coordinator?.expandHeader(animate = true) }, 140L)
             } else {
                 coordinator?.expandHeader(animate = true)
@@ -430,7 +543,15 @@ class SpaceActivity : Activity() {
         if (isTabletSplit) {
             // 平板端采用双列真瀑布流：图文高卡旁的短视频卡下方紧接下一条动态，无大片空洞
             val masonry = SpaceMasonryDynamicView(this).apply {
+                // 分帧追加卡片前，页脚收缩会让 ScrollView 把当前位置夹回旧页底部。
+                dynamicFooter.minimumHeight = dynamicFooter.paddingTop + dynamicFooter.paddingBottom +
+                    maxOf(dynamicFooterSpinner.layoutParams.height, dynamicFooterText.lineHeight)
                 setFooter(dynamicFooter)
+                onRebuildNeeded = {
+                    if (dynamicItems.isNotEmpty()) {
+                        refreshDynamicDisplay(forceRebuild = true)
+                    }
+                }
                 onScrollYChanged = { sy ->
                     if (activeTab == 0) {
                         updateTopButton(sy / dp(180).coerceAtLeast(1), showAt = 3, hideAt = 1)
@@ -641,6 +762,7 @@ class SpaceActivity : Activity() {
     private fun setPullRefreshing(refreshing: Boolean) {
         pullRefreshing = refreshing
         coordinator?.setRefreshing(refreshing)
+        pullRefreshLayout?.setRefreshing(refreshing)
         if (refreshing) {
             refreshIndicator.visibility = View.VISIBLE
             refreshIndicator.alpha = 1f
@@ -699,6 +821,7 @@ class SpaceActivity : Activity() {
         if (face.isNotBlank()) {
             CoverLoader.load(topBarAvatar, face, cropThumb = false, thumbEdge = 96, animate = false)
         }
+        AvatarVerification.bind(topBarAvatar, header.mid, header.verificationType)
         heroCard.bindHeader(header, initialFace)
         // 直播状态与资料头分开请求：直播接口偶发失败不应影响资料展示。
         if (currentLiveStatus == null) loadLiveStatus()
@@ -1058,6 +1181,7 @@ class SpaceActivity : Activity() {
             outState.putLong(STATE_FOLLOWING, header.following ?: -1L)
             outState.putLong(STATE_LIKES, header.likes ?: -1L)
             outState.putBoolean(STATE_SELF, header.isSelf)
+            outState.putInt(STATE_VERIFICATION, header.verificationType ?: -1)
         }
     }
 
@@ -1184,6 +1308,7 @@ class SpaceActivity : Activity() {
         private const val EXTRA_MID = "mid"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_FACE = "face"
+        private const val EXTRA_VERIFICATION_TYPE = "verification_type"
         private const val STATE_TAB = "space_tab"
         private const val STATE_ORDER = "space_order"
         private const val STATE_NAME = "space_name"
@@ -1195,18 +1320,21 @@ class SpaceActivity : Activity() {
         private const val STATE_FOLLOWING = "space_following"
         private const val STATE_LIKES = "space_likes"
         private const val STATE_SELF = "space_self"
+        private const val STATE_VERIFICATION = "space_verification"
 
         fun open(
             context: Context,
             mid: Long,
             initialName: String = "",
-            initialFace: String = ""
+            initialFace: String = "",
+            initialVerificationType: Int? = null
         ) {
             if (mid <= 0L) return
             val intent = Intent(context, SpaceActivity::class.java)
                 .putExtra(EXTRA_MID, mid)
                 .putExtra(EXTRA_NAME, initialName)
                 .putExtra(EXTRA_FACE, initialFace)
+            initialVerificationType?.let { intent.putExtra(EXTRA_VERIFICATION_TYPE, it) }
             context.startActivity(intent)
             if (context is Activity) {
                 @Suppress("DEPRECATION")

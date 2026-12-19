@@ -1510,3 +1510,7 @@ private class MessageEnvelopeIcon(context: Context, private val tint: Int) : Vie
         canvas.drawPath(path, paint)
     }
 }
+
+/** 标签指示器在起止中心点之间按进度线性插值（供关注动态等内嵌标签栏复用）。 */
+internal fun homeTabIndicatorOffset(start: Float, end: Float, progress: Float): Float =
+    start + (end - start) * progress.coerceIn(0f, 1f)

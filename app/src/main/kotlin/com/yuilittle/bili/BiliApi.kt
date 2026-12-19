@@ -99,7 +99,9 @@ data class VideoComment(
     /** Whether this comment is pinned at the top by the UP主 (data.top.upper / data.top_replies). */
     val isPinned: Boolean = false,
     /** Whether this comment author is the video's UP主 (matched by data.upper.mid or reply.reply_control.is_up_flag). */
-    val isUp: Boolean = false
+    val isUp: Boolean = false,
+    /** 作者认证类型：0 个人认证 / 1 企业机构认证 / null 无 */
+    val verificationType: Int? = null
 )
 
 /** A user-uploaded comment image with its intrinsic width/height in pixels. */
@@ -1210,6 +1212,7 @@ object BiliApi {
             id = reply.optLong("rpid", 0L),
             user = member?.optString("uname").orEmpty().ifBlank { "哔哩哔哩用户" },
             avatar = normalizeUrl(member?.optString("avatar").orEmpty()),
+            verificationType = AvatarVerification.type(member),
             content = message.ifBlank { "（评论已删除）" },
             likes = reply.optLong("like", 0L),
             publishedAt = reply.optLong("ctime", 0L),

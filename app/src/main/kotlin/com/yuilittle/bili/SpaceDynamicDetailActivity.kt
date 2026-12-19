@@ -255,6 +255,7 @@ class SpaceDynamicDetailActivity : Activity() {
         item.authorFace?.takeIf { it.isNotBlank() }?.let { face ->
             CoverLoader.load(avatar, face, cropThumb = false, thumbEdge = 128, animate = false)
         }
+        AvatarVerification.bind(avatar, item.authorMid, item.authorVerificationType)
         authorRow.addView(avatar, LinearLayout.LayoutParams(dp(40), dp(40)))
 
         val authorMeta = LinearLayout(this).apply {

@@ -5535,6 +5535,7 @@ class PgcDetailActivity : Activity() {
         super.onResume()
         // 从设置页改完方向返回时，重新应用锁定设置
         if (!isFullscreen) PlayerSettingsStore.applyPlaybackOrientation(this)
+        DanmakuSettingsStore.refreshWords()
         activityResumed = true
         backgroundSwitchLocked = false
         updateBackgroundPlayVisibility()

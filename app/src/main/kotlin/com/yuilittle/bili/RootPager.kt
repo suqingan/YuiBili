@@ -18,6 +18,8 @@ import kotlin.math.abs
  * GridView 重新布局并回收卡片，封面被清空重载，整页会闪一下。
  */
 class RootPager(context: Context) : FrameLayout(context) {
+    /** 嵌套在父级 RootPager 内时，由本容器优先处理横向手势，避免两级翻页互相抢。 */
+    var prioritizeHorizontalGestures = false
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val dragSlop = (touchSlop * 0.75f).coerceAtLeast(1f)
@@ -88,8 +90,32 @@ class RootPager(context: Context) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (dragging || animating) return
+        if (prioritizeHorizontalGestures) {
+            if (w == oldw) return
+            if (dragging || animating) {
+                dragging = false
+                tracking = false
+                activePointerId = MotionEvent.INVALID_POINTER_ID
+                recycleVelocityTracker()
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        } else if (dragging || animating) return
         settleImmediately(current)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (prioritizeHorizontalGestures && event.actionMasked == MotionEvent.ACTION_DOWN) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        return try {
+            super.dispatchTouchEvent(event)
+        } finally {
+            if (prioritizeHorizontalGestures &&
+                (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
+            ) {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
     }
 
     private fun maxOffset(): Float = ((childCount - 1).coerceAtLeast(0) * width).toFloat()
@@ -430,6 +456,7 @@ class RootPager(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        if (prioritizeHorizontalGestures) parent?.requestDisallowInterceptTouchEvent(false)
         cancelSpring()
         recycleVelocityTracker()
         super.onDetachedFromWindow()

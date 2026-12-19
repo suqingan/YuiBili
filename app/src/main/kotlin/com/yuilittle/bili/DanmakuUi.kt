@@ -1,6 +1,7 @@
 package com.yuilittle.bili
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -16,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import kotlin.math.roundToInt
 
@@ -303,6 +305,18 @@ internal object DanmakuUi {
         private lateinit var blockTopChip: TextView
         private lateinit var blockBottomChip: TextView
         private lateinit var blockColorChip: TextView
+        private val duplicates = Switch(context)
+        private val wordCount = TextView(context)
+        private var syncingUi = false
+        private val onWordsChanged: (DanmakuSettingsStore.Snapshot) -> Unit = {
+            updateWordCount(it.blockedWords.size)
+        }
+
+        private fun updateWordCount(count: Int) {
+            if (wordCount.tag == count) return
+            wordCount.tag = count
+            wordCount.text = "$count 个"
+        }
 
         val opened: Boolean get() = isOpen
 
@@ -482,6 +496,68 @@ internal object DanmakuUi {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
 
+            // ── 4. 重复弹幕过滤与关键词屏蔽 ──
+            duplicates.apply {
+                text = "隐藏重复弹幕（10 秒内）"
+                textSize = 12.5f
+                typeface = Ds.body(bold = true)
+                setTextColor(Color.WHITE)
+                minimumHeight = dp(44)
+                switchPadding = dp(8)
+                thumbTintList = ColorStateList.valueOf(Color.WHITE)
+                trackTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(ACCENT_LIGHT_ON_DARK, 0x33FFFFFF)
+                )
+                Ds.bindPressFeedback(this, 0.98f)
+                setOnCheckedChangeListener { _, checked ->
+                    if (!syncingUi && checked != DanmakuSettingsStore.snapshot().hideDuplicates) {
+                        val next = DanmakuSettingsStore.update { it.copy(hideDuplicates = checked) }
+                        syncUi(next)
+                    }
+                }
+            }
+            body.addView(duplicates, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) })
+            body.addView(View(context).apply { setBackgroundColor(0x1FFFFFFF) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ds.hairline(context)))
+
+            val wordsRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(46)
+                isClickable = true
+                isFocusable = true
+                Ds.bindPressFeedback(this, 0.98f)
+                setOnClickListener { DanmakuWordDialog.show(context) }
+            }
+            wordsRow.addView(buildSectionTitle("屏蔽词"), LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ))
+            wordCount.apply {
+                textSize = 11.5f
+                typeface = Ds.body()
+                setTextColor(0xA6FFFFFF.toInt())
+                updateWordCount(DanmakuSettingsStore.snapshot().blockedWords.size)
+            }
+            wordsRow.addView(wordCount, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            wordsRow.addView(Ds.chevronRightIcon(context, 0xA6FFFFFF.toInt()), dp(18), dp(18))
+            body.addView(wordsRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            body.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    DanmakuSettingsStore.addListener(onWordsChanged)
+                    updateWordCount(DanmakuSettingsStore.snapshot().blockedWords.size)
+                }
+                override fun onViewDetachedFromWindow(v: View) {
+                    DanmakuSettingsStore.removeListener(onWordsChanged)
+                }
+            })
+
             scroll.addView(body, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
             ))
@@ -553,6 +629,7 @@ internal object DanmakuUi {
         }
 
         fun syncUi(s: DanmakuSettingsStore.Snapshot) {
+            syncingUi = true
             opacitySlider.setValue(s.opacity)
             sizeSlider.setValue(s.textScale)
             speedSlider.setValue(s.speedScale)
@@ -563,6 +640,9 @@ internal object DanmakuUi {
             styleChip(blockTopChip, active = s.blockTop)
             styleChip(blockBottomChip, active = s.blockBottom)
             styleChip(blockColorChip, active = s.blockColor)
+            duplicates.isChecked = s.hideDuplicates
+            updateWordCount(s.blockedWords.size)
+            syncingUi = false
         }
 
         private fun buildSectionTitle(title: String): TextView = TextView(context).apply {

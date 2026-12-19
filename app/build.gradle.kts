@@ -11,8 +11,8 @@ android {
         applicationId = "com.yuilittle.bili"
         minSdk = 23
         targetSdk = 34
-        versionCode = 13100
-        versionName = "1.3.1"
+        versionCode = 13200
+        versionName = "1.3.2"
         manifestPlaceholders["appLabel"] = "YuiBiliX"
         ndk {
             abiFilters += listOf("arm64-v8a")

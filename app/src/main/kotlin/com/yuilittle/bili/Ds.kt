@@ -111,6 +111,8 @@ internal object Ds {
     val colors: Palette
         get() = if (Theme.isDark) dark else light
 
+    fun palette(darkMode: Boolean): Palette = if (darkMode) dark else light
+
     object Space {
         const val xs = 4
         const val sm = 8

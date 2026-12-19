@@ -436,7 +436,161 @@ internal class SpaceCoordinatorLayout(
 // 2. 顶部资料区（无多余外框堆叠：纯净画布直铺 + 氛围底色 + 横向数字统计 + 轻量简介）
 // ---------------------------------------------------------------------------
 
-internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
+internal class SpacePullRefreshLayout(
+    context: Context,
+    private val contentView: View
+) : FrameLayout(context) {
+
+    var activeListProvider: (() -> View?)? = null
+    var onPullChanged: ((distance: Float, armed: Boolean) -> Unit)? = null
+    var onRefreshRequested: (() -> Unit)? = null
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var pullDistance = 0f
+    private var pullArmed = false
+    private var refreshing = false
+
+    private var downX = 0f
+    private var downY = 0f
+    private var lastY = 0f
+    private var pulling = false
+    private var horizontalLocked = false
+
+    private val pullThresholdPx = context.dp(56).toFloat()
+    private val maxPullPx = context.dp(92).toFloat()
+
+    init {
+        addView(contentView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    fun setRefreshing(value: Boolean) {
+        if (refreshing == value) return
+        refreshing = value
+        if (value) {
+            pulling = false
+            pullArmed = false
+            pullDistance = context.dp(46).toFloat()
+            onPullChanged?.invoke(pullDistance, true)
+            applyShift()
+        } else {
+            resetPull()
+        }
+    }
+
+    private fun applyShift() {
+        // 回弹动画运行中直接写 translationY 会被动画覆写，先取消
+        contentView.animate().cancel()
+        contentView.translationY = pullDistance
+    }
+
+    private fun resetPull() {
+        pullDistance = 0f
+        pullArmed = false
+        pulling = false
+        onPullChanged?.invoke(0f, false)
+        if (MotionTokens.isReduced(context)) {
+            applyShift()
+        } else {
+            contentView.animate().translationY(0f).setDuration(MotionTokens.smallMs)
+                .setInterpolator(MotionTokens.easeOut).start()
+        }
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                lastY = ev.y
+                pulling = false
+                horizontalLocked = false
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (horizontalLocked || refreshing) return false
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                // 横向手势优先交给分页容器，避免干扰左右切页
+                if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.15f) {
+                    horizontalLocked = true
+                    return false
+                }
+                if (dy <= touchSlop) return false
+                if (!isActiveListAtTop()) return false
+                pulling = true
+                lastY = ev.y
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                pulling = false
+            }
+        }
+        return false
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastY = ev.y
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!pulling) return false
+                val dy = ev.y - lastY
+                lastY = ev.y
+                if (dy < 0f && pullDistance <= 0.5f) {
+                    // 回推到原点：结束本次下拉接管，把手势交还给列表，
+                    // 否则本手势剩余部分既不能再下拉也无法滚动列表
+                    pullDistance = 0f
+                    pullArmed = false
+                    pulling = false
+                    onPullChanged?.invoke(0f, false)
+                    applyShift()
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return false
+                }
+                pullDistance = (pullDistance + dy * 0.48f).coerceIn(0f, maxPullPx)
+                pullArmed = pullDistance >= pullThresholdPx
+                onPullChanged?.invoke(pullDistance, pullArmed)
+                applyShift()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                finishPull()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                resetPull()
+                return true
+            }
+        }
+        return super.onTouchEvent(ev)
+    }
+
+    private fun finishPull() {
+        if (pullArmed && !refreshing) {
+            onRefreshRequested?.invoke()
+        } else {
+            resetPull()
+        }
+    }
+
+    private fun isActiveListAtTop(): Boolean = when (val target = activeListProvider?.invoke()) {
+        null -> true
+        is ListView -> {
+            if (target.adapter == null || target.childCount == 0) true
+            else if (target.firstVisiblePosition > 0) false
+            else (target.getChildAt(0)?.top ?: target.paddingTop) >= target.paddingTop
+        }
+        else -> !target.canScrollVertically(-1)
+    }
+}
+
+internal class SpaceHeroCard(
+    context: Context,
+    /** 平板双栏左侧资料栏：头像与身份信息竖向堆叠，统计改为等分三栏。 */
+    private val verticalLayout: Boolean = false
+) : FrameLayout(context) {
 
     var onAvatarClick: (() -> Unit)? = null
     var onFollowClick: (() -> Unit)? = null
@@ -461,29 +615,39 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
     private var signExpanded = false
     private var signOverflows = false
 
+    private val collapsedSignLines: Int get() = if (verticalLayout) 4 else 2
+
     init {
-        val auraBg = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                if (Theme.isDark) 0xFF1E191E.toInt() else 0xFFFBF3F6.toInt(),
-                COLOR_CARD
-            )
-        )
         setBackgroundColor(COLOR_CARD)
-        addView(
-            View(context).apply { background = auraBg },
-            LayoutParams(LayoutParams.MATCH_PARENT, context.dp(92))
-        )
+        // 平板左栏统一白底，不再铺粉色氛围渐变（手机端保留原有层次）
+        if (!verticalLayout) {
+            val auraBg = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    if (Theme.isDark) 0xFF1E191E.toInt() else 0xFFFBF3F6.toInt(),
+                    COLOR_CARD
+                )
+            )
+            addView(
+                View(context).apply { background = auraBg },
+                LayoutParams(LayoutParams.MATCH_PARENT, context.dp(92))
+            )
+        }
 
         val rootCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(14))
+            if (verticalLayout) {
+                setPadding(context.dp(22), context.dp(28), context.dp(22), context.dp(20))
+            } else {
+                setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(14))
+            }
         }
 
         // 第一行：头像（带轻柔描边环）+ 右侧昵称 / 徽章 / UID / 关注操作
+        // 竖向模式（平板左栏）下头像居中置顶，昵称与徽章另起一块居中排列
         val topRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = if (verticalLayout) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (verticalLayout) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         }
 
         val avatarRing = FrameLayout(context).apply {
@@ -501,11 +665,20 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             Ds.clipRounded(this, 999)
         }
         avatarRing.addView(avatar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        topRow.addView(avatarRing, LinearLayout.LayoutParams(context.dp(66), context.dp(66)))
+        if (verticalLayout) {
+            topRow.addView(avatarRing, LinearLayout.LayoutParams(context.dp(96), context.dp(96)))
+        } else {
+            topRow.addView(avatarRing, LinearLayout.LayoutParams(context.dp(66), context.dp(66)))
+        }
 
         val identityCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(14), 0, context.dp(8), 0)
+            if (verticalLayout) {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, context.dp(12), 0, 0)
+            } else {
+                setPadding(context.dp(14), 0, context.dp(8), 0)
+            }
         }
         nameView = TextView(context).apply {
             textSize = 19.5f
@@ -516,12 +689,17 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = true
             // 昵称后要紧跟「直播中」标签，限制最大宽度避免长昵称把标签挤出屏幕。
-            maxWidth = context.dp(176)
+            if (verticalLayout) {
+                gravity = Gravity.CENTER_HORIZONTAL
+                maxWidth = context.dp(220)
+            } else {
+                maxWidth = context.dp(176)
+            }
         }
         // 昵称行：昵称 + 开播标签（未开播时标签隐藏）
         val nameRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = if (verticalLayout) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         }
         nameRow.addView(nameView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -548,7 +726,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
 
         val badgeRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = if (verticalLayout) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         }
         levelBadge = TextView(context).apply {
             textSize = 10f
@@ -605,7 +783,11 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = context.dp(7) })
 
-        topRow.addView(identityCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        topRow.addView(identityCol, if (verticalLayout) {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        } else {
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
 
         // 关注按钮左侧：进入直播间（仅主播开播时可点，未开播置灰提示）
         liveBtn = TextView(context).apply {
@@ -623,10 +805,18 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             }
         }
         renderLiveState(live = false)
-        topRow.addView(liveBtn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { rightMargin = context.dp(8) })
+        if (verticalLayout) {
+            // 竖向资料栏：直播按钮与关注按钮各占整行，纵向堆叠不拥挤
+            topRow.addView(liveBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(14) })
+        } else {
+            topRow.addView(liveBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = context.dp(8) })
+        }
 
         followBtn = TextView(context).apply {
             textSize = 12.5f
@@ -640,10 +830,16 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
             Ds.bindPressFeedback(this, 0.94f)
             setOnClickListener { onFollowClick?.invoke() }
         }
-        topRow.addView(followBtn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
+        if (verticalLayout) {
+            topRow.addView(followBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, context.dp(42)
+            ).apply { topMargin = context.dp(10) })
+        } else {
+            topRow.addView(followBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
         rootCol.addView(topRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -653,23 +849,35 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
         val statsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            if (verticalLayout) {
+                background = Ds.card(context, COLOR_SURFACE, Ds.colors.lineSoft, Ds.Radius.card)
+                setPadding(context.dp(4), context.dp(12), context.dp(4), context.dp(12))
+            }
         }
-        followerValue = addInlineStat(statsRow, "粉丝")
-        addInlineDot(statsRow)
-        followingValue = addInlineStat(statsRow, "关注")
-        addInlineDot(statsRow)
-        likesValue = addInlineStat(statsRow, "获赞")
+        if (verticalLayout) {
+            followerValue = addStackedStat(statsRow, "粉丝", 1f)
+            addStatDivider(statsRow)
+            followingValue = addStackedStat(statsRow, "关注", 1f)
+            addStatDivider(statsRow)
+            likesValue = addStackedStat(statsRow, "获赞", 1f)
+        } else {
+            followerValue = addInlineStat(statsRow, "粉丝")
+            addInlineDot(statsRow)
+            followingValue = addInlineStat(statsRow, "关注")
+            addInlineDot(statsRow)
+            likesValue = addInlineStat(statsRow, "获赞")
+        }
         rootCol.addView(statsRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = context.dp(14) })
+        ).apply { topMargin = context.dp(if (verticalLayout) 20 else 14) })
 
         // 第三行：个性签名（柔和浅灰短语，点击整行展开/收起，长按复制）
         signView = TextView(context).apply {
             textSize = 12.5f
             typeface = Ds.body()
             setTextColor(COLOR_MUTED)
-            maxLines = 2
+            maxLines = collapsedSignLines
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(context.dp(3).toFloat(), 1f)
             includeFontPadding = true
@@ -694,7 +902,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
         rootCol.addView(signView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = context.dp(10) })
+        ).apply { topMargin = context.dp(if (verticalLayout) 20 else 10) })
 
         signToggle = TextView(context).apply {
             text = "展开"
@@ -754,6 +962,49 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
         return value
     }
 
+    /** 平板左栏的三栏统计：数值在上（大字）、标签在下（小字），居中排列。 */
+    private fun addStackedStat(parent: LinearLayout, label: String, weight: Float): TextView {
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val value = TextView(context).apply {
+            text = "--"
+            textSize = 16f
+            typeface = Ds.display(bold = true)
+            fontFeatureSettings = "tnum"
+            setTextColor(COLOR_INK)
+            includeFontPadding = true
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
+        col.addView(value, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        col.addView(TextView(context).apply {
+            text = label
+            textSize = 11.5f
+            typeface = Ds.body()
+            setTextColor(Ds.colors.subtle)
+            includeFontPadding = true
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = context.dp(3) })
+        parent.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight))
+        return value
+    }
+
+    private fun addStatDivider(parent: LinearLayout) {
+        parent.addView(
+            View(context).apply { setBackgroundColor(Ds.colors.lineSoft) },
+            LinearLayout.LayoutParams(Ds.hairline(context), context.dp(24))
+        )
+    }
+
     private fun addInlineDot(parent: LinearLayout) {
         parent.addView(
             View(context).apply { setBackgroundColor(Ds.colors.line) },
@@ -801,6 +1052,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
         if (faceUrl.isNotBlank()) {
             CoverLoader.load(avatar, faceUrl, cropThumb = false, thumbEdge = 180, animate = false)
         }
+        AvatarVerification.bind(avatar, header.mid, header.verificationType)
 
         if (header.level != null) {
             levelBadge.text = "LV${header.level}"
@@ -871,7 +1123,7 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
     }
 
     private fun applySignState() {
-        signView.maxLines = if (signExpanded) Int.MAX_VALUE else 2
+        signView.maxLines = if (signExpanded) Int.MAX_VALUE else collapsedSignLines
         signView.ellipsize = if (signExpanded) null else TextUtils.TruncateAt.END
         signToggle.text = if (signExpanded) "收起" else "展开全文"
         if (!signExpanded) {
@@ -889,7 +1141,9 @@ internal class SpaceHeroCard(context: Context) : FrameLayout(context) {
 internal class SpaceTabStrip(
     context: Context,
     private val baseTitles: List<String>,
-    private val accentColor: Int = COLOR_ROSE
+    private val accentColor: Int = COLOR_ROSE,
+    /** 平板双栏：标签行右侧显示圆角搜索框，排序入口仍在最右。 */
+    private val tabletSearch: Boolean = false
 ) : FrameLayout(context) {
 
     private val indicator = View(context).apply {
@@ -902,6 +1156,8 @@ internal class SpaceTabStrip(
 
     var onTabSelected: ((Int) -> Unit)? = null
     var onActionClick: ((View) -> Unit)? = null
+    /** 点击搜索框（平板双栏把搜索入口放在标签行）。 */
+    var onSearchClick: (() -> Unit)? = null
 
     private var progress = 0f
 
@@ -935,6 +1191,53 @@ internal class SpaceTabStrip(
         }
 
         row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+
+        if (tabletSearch) {
+            val box = object : LinearLayout(context) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val maxW = context.dp(220)
+                    val w = MeasureSpec.getSize(widthMeasureSpec)
+                    val mode = MeasureSpec.getMode(widthMeasureSpec)
+                    if (mode != MeasureSpec.UNSPECIFIED && w > maxW) {
+                        super.onMeasure(
+                            MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.EXACTLY),
+                            heightMeasureSpec
+                        )
+                    } else {
+                        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    }
+                }
+            }.apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(context.dp(10), 0, context.dp(12), 0)
+                background = Ds.pill(context, COLOR_SURFACE, Ds.colors.lineSoft)
+                isClickable = true
+                isFocusable = true
+                contentDescription = "搜索该用户的动态与投稿"
+                Ds.bindPressFeedback(this, 0.96f)
+                addView(
+                    Ds.searchIcon(context, COLOR_MUTED, 1.7f),
+                    LinearLayout.LayoutParams(context.dp(15), context.dp(15))
+                )
+                addView(TextView(context).apply {
+                    text = "搜索 TA 的动态与投稿"
+                    textSize = 12.5f
+                    typeface = Ds.body()
+                    setTextColor(COLOR_MUTED)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    includeFontPadding = true
+                }, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = context.dp(7) })
+                setOnClickListener { onSearchClick?.invoke() }
+            }
+            row.addView(box, LinearLayout.LayoutParams(0, context.dp(32), 1f).apply {
+                rightMargin = context.dp(8)
+            })
+        }
 
         actionChip = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -972,10 +1275,12 @@ internal class SpaceTabStrip(
                 bottomMargin = Ds.hairline(context)
             }
         )
-        addView(
-            View(context).apply { setBackgroundColor(Ds.colors.lineSoft) },
-            LayoutParams(LayoutParams.MATCH_PARENT, Ds.hairline(context), Gravity.BOTTOM)
-        )
+        if (!tabletSearch) {
+            addView(
+                View(context).apply { setBackgroundColor(Ds.colors.lineSoft) },
+                LayoutParams(LayoutParams.MATCH_PARENT, Ds.hairline(context), Gravity.BOTTOM)
+            )
+        }
     }
 
     fun setTabBadge(index: Int, suffix: String?) {

@@ -66,6 +66,8 @@ class AccountPageView(context: Context) : LinearLayout(context) {
 
     // ── 资料卡片控件 ──────────────────────────────────────────────
     private val cardAvatar = RoundAvatar(context)
+    @Volatile
+    private var profileVerificationMid = 0L
     private val cardName = TextView(context)
     private val cardUid = TextView(context)
     private val cardBadges = LinearLayout(context)
@@ -1167,6 +1169,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
             lastProfileFace = faceUrl
             loadAvatarWithRetry(faceUrl, attemptsLeft = 2)
         }
+        AvatarVerification.bindProfile(cardAvatar, info.uid)
         if (prev == null || prev.vipStatus != info.vipStatus || prev.vipType != info.vipType || prev.level != info.level) {
             cardBadges.removeAllViews()
             if (info.vipStatus == 1 && info.vipType >= 1) {
@@ -1318,6 +1321,7 @@ class AccountPageView(context: Context) : LinearLayout(context) {
         profileBound = false
         lastBoundProfile = null
         lastProfileFace = ""
+        AvatarVerification.bind(cardAvatar, null, null)
         cardAvatar.setImageDrawable(null)
         stopQrPolling()
         qrImage.setImageDrawable(null)
